@@ -56,10 +56,10 @@ def generate_standardized_decision_vector(chromosome, max_moves):
     decision_vector = chromosome[:end_pos].tolist()
 
     # Pad with no-operation sequences to reach standard length
-    # Use cube_id=0, move_id=0 as no-operation padding
+    # Use cube_id=-1, move_id=0 as no-operation padding (ignored after the first -1)
     moves_to_add = max_moves - actual_moves
     for _ in range(moves_to_add):
-        decision_vector.extend([0, 0])  # No-operation move: cube 0, move 0
+        decision_vector.extend([-1, 0])  # No-operation: invalid cube with null command
 
     # Add termination sentinel
     decision_vector.append(-1)

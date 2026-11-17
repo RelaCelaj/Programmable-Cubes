@@ -74,7 +74,7 @@ def create_fixed_length_decision_vector(chromosome, max_moves):
     # Use cube_id=0, move_id=0 as no-op (or any valid values)
     moves_to_add = max_moves - actual_moves
     for _ in range(moves_to_add):
-        decision_vector.extend([0, 0])  # No-op move: cube 0, move 0
+        decision_vector.extend([-1, 0])  # No-op: invalid cube with null command
 
     # Add terminating -1
     decision_vector.append(-1)

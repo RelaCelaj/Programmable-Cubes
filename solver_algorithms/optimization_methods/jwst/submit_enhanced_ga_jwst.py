@@ -61,7 +61,7 @@ def create_submission_file(challenge_id, problem_id, decision_vector, fn_out, na
 
     # Write to file with proper formatting
     with open(fn_out, 'w') as json_file:
-        json.dump(submission, json_file, indent=2)
+        json.dump([submission], json_file, indent=2)
 
     print(f"Academic submission file created: {fn_out}")
     return fn_out
@@ -192,7 +192,7 @@ def main():
         with open(output_file, 'r') as f:
             loaded_data = json.load(f)
         print(f"JSON format validation: PASSED")
-        print(f"Submission keys: {list(loaded_data.keys())}")
+        print(f"Submission keys: {list(loaded_data[0].keys())}")
     except Exception as e:
         print(f"JSON format validation: FAILED - {e}")
 

@@ -161,8 +161,8 @@ Best fitness obtained by each algorithm in our runs (**lower is better**):
 
 | Instance | Random Search | Greedy | Genetic Algorithm |
 |---|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0353 | **−0.1749** |
-| **JWST** | −0.0167 | −0.0131 | **−0.0424** |
+| **ISS** | −0.0285 | −0.0274 | **−0.1749** |
+| **JWST** | −0.0167 | −0.0151 | **−0.0424** |
 | **Enterprise** | −0.0092 | −0.0027 | **−0.0189** |
 
 Approximate running time on a 12-core laptop:
@@ -176,7 +176,8 @@ Approximate running time on a 12-core laptop:
 **Observations**
 
 - The **genetic algorithm is the best method on all three instances**. On ISS it is about **6× better** than random search.
-- The greedy heuristic beats random search on ISS but not on the larger instances, where short-sighted choices block later moves.
+- The greedy heuristic performs about as well as random search (slightly better or worse depending on the run): short-sighted choices often block later moves.
+- All values above were re-checked by evaluating the files in `final_submissions/` with the official simulator.
 - The larger the structure, the harder the problem: with the same kind of budget, scores get closer to 0 as the number of cubes grows.
 - Results vary slightly between runs because all methods use randomness.
 

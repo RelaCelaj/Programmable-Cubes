@@ -69,7 +69,7 @@ def create_correct_submission(challenge_id, problem_id, decision_vector, fn_out,
 
     # Write to file with proper formatting
     with open(fn_out, 'w') as json_file:
-        json.dump(submission, json_file, indent=2)
+        json.dump([submission], json_file, indent=2)
 
     print(f"✅ Correct format submission created: {fn_out}")
     return fn_out
@@ -244,7 +244,7 @@ def main():
         with open(output_file, 'r') as f:
             loaded_submission = json.load(f)
         print(f"  • JSON format validation: PASSED")
-        print(f"  • Submission keys: {list(loaded_submission.keys())}")
+        print(f"  • Submission keys: {list(loaded_submission[0].keys())}")
     except Exception as e:
         print(f"  • JSON format validation: FAILED - {e}")
 
