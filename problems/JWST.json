@@ -1,5 +1,5 @@
 {
-"path": "./data/spoc3/cubes/JWST",
+"path": "./cube_data/spoc3/cubes/JWST",
 "plot_dim": 30,
 "max_cmds": 30000,
 "num_cubes": 643,

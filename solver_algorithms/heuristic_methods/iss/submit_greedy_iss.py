@@ -10,7 +10,7 @@ research by providing comprehensive performance analysis and standardized
 result documentation for comparative algorithmic studies.
 
 Academic Usage:
-    python solver/heuristics/iss/submit_greedy_iss.py
+    python solver_algorithms/heuristic_methods/iss/submit_greedy_iss.py
 
 Research Features:
     • Advanced greedy heuristic optimization with probabilistic exploration
@@ -113,7 +113,7 @@ def main():
     challenge_id = "spoc-3-programmable-cubes"  # Space Optimization Competition
     problem_id = "iss"  # ISS problem identifier (lowercase)
 
-    output_file = os.path.join(repo_root, "submissions", "greedy_iss_submission.json")
+    output_file = os.path.join(repo_root, "final_submissions", "greedy_iss_submission.json")
 
     # Ensure submissions directory exists
     os.makedirs(os.path.dirname(output_file), exist_ok=True)

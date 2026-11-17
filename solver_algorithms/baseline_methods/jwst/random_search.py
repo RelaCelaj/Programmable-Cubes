@@ -14,7 +14,7 @@ baseline performance metrics for the complex combinatorial optimization problem 
 transforming initial cube ensemble configurations to target spatial arrangements.
 
 Academic Usage:
-    python solver/baselines/jwst/random_search.py
+    python solver_algorithms/baseline_methods/jwst/random_search.py
 
 Research Dependencies:
     - numpy: Numerical computing and array operations
@@ -48,7 +48,7 @@ from src.programmable_cubes_UDP import programmable_cubes_UDP
 N_ITERATIONS = 1000  # Experimental sample size for stochastic exploration
 LOG_INTERVAL = 100  # Progress reporting frequency for convergence monitoring
 RANDOM_SEED = 42  # Reproducibility seed for experimental validation
-RESULTS_DIR = "solver/results/jwst/baselines"  # Academic output directory for experimental data
+RESULTS_DIR = "solver_algorithms/results_output/jwst/baseline_methods"  # Academic output directory for experimental data
 
 
 def generate_stochastic_chromosome(num_cubes, max_length=1500):
@@ -313,7 +313,7 @@ def stochastic_search_jwst():
     # --- FIX START: Change CWD to repo_root for correct relative path resolution ---
     # Temporarily change the Current Working Directory (CWD) to the repository root.
     # This resolves issues where internal functions (like UDP.__init__ and UDP.fitness)
-    # use relative paths defined in JWST.json (e.g., "data/spoc3/...") which must
+    # use relative paths defined in JWST.json (e.g., "cube_data/spoc3/...") which must
     # be relative to the project root, not the script's execution directory.
     original_cwd = os.getcwd()
     try:

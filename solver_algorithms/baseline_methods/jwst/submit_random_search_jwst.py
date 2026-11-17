@@ -10,7 +10,7 @@ academic research by providing comprehensive performance analysis and
 standardized result documentation for comparative algorithmic studies.
 
 Academic Usage:
-    python solver/baselines/jwst/submit_random_search_jwst.py
+    python solver_algorithms/baseline_methods/jwst/submit_random_search_jwst.py
 
 Research Features:
     • Rigorous stochastic optimization implementation with academic terminology
@@ -31,7 +31,7 @@ repo_root = os.path.join(os.path.dirname(__file__), '..', '..', '..')
 sys.path.insert(0, repo_root)
 sys.path.insert(0, os.path.join(repo_root, 'src'))
 
-from solver.baselines.jwst.random_search import stochastic_search_jwst
+from solver_algorithms.baseline_methods.jwst.random_search import stochastic_search_jwst
 
 
 def create_competition_submission(challenge_id, problem_id, decision_vector, fn_out):
@@ -156,7 +156,7 @@ def main():
     challenge_id = "spoc-3-programmable-cubes"
     problem_id = "jwst"
 
-    output_file = os.path.join(repo_root, "submissions", "random_search_jwst_submission.json")
+    output_file = os.path.join(repo_root, "final_submissions", "random_search_jwst_submission.json")
 
     # Ensure submissions directory exists
     os.makedirs(os.path.dirname(output_file), exist_ok=True)

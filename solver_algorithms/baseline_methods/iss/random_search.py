@@ -12,7 +12,7 @@ sampling of the solution space, providing an unbiased baselines for algorithmic
 performance evaluation in the context of 3D modular spacecraft assembly optimization.
 
 Usage:
-    python solver/baselines/iss/random_search.py
+    python solver_algorithms/baseline_methods/iss/random_search.py
 
 Dependencies:
     - numpy: Numerical computing and array operations
@@ -423,7 +423,7 @@ def random_search_iss():
 
     # Save experimental results for comparative analysis
     repo_root_path = os.path.join(os.path.dirname(__file__), '..', '..', '..')
-    results_dir = os.path.join(repo_root_path, 'solver', 'results', 'iss', 'baselines')
+    results_dir = os.path.join(repo_root_path, 'solver_algorithms', 'results_output', 'iss', 'baseline_methods')
     results_file = save_experimental_results(results_data, results_dir)
 
     # Generate and save comprehensive visualizations

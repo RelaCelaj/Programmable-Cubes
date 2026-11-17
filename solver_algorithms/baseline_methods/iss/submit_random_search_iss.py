@@ -14,7 +14,7 @@ while preserving detailed performance metrics and solution characteristics
 for subsequent empirical studies.
 
 Usage:
-    python solver/baselines/iss/submit_random_search_iss.py
+    python solver_algorithms/baseline_methods/iss/submit_random_search_iss.py
 
 Features:
     • Rigorous random search baselines implementation
@@ -39,7 +39,7 @@ repo_root = os.path.join(os.path.dirname(__file__), '..', '..', '..')
 sys.path.insert(0, repo_root)
 sys.path.insert(0, os.path.join(repo_root, 'src'))
 
-from solver.baselines.iss.random_search import random_search_iss
+from solver_algorithms.baseline_methods.iss.random_search import random_search_iss
 
 
 def create_competition_submission(challenge_id, problem_id, decision_vector, output_path):
@@ -239,7 +239,7 @@ def main():
     challenge_id = "spoc-3-programmable-cubes"
     problem_id = "iss"
 
-    output_file = os.path.join(repo_root, "submissions", "random_search_iss_submission.json")
+    output_file = os.path.join(repo_root, "final_submissions", "random_search_iss_submission.json")
 
     # Ensure submissions directory exists
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
