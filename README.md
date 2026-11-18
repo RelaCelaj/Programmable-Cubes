@@ -6,8 +6,8 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9877** | **−0.9677** | **−0.9468** |
-| Cubes placed correctly | 148 / 148 | 643 / 643 | 1,430 / 1,472 |
+| **Path planning solver** | **−0.9877** | **−0.9682** | **−0.9501** |
+| Cubes placed correctly | 148 / 148 | 643 / 643 | 1,434 / 1,472 |
 
 ---
 
@@ -181,6 +181,7 @@ The path planning solver works the other way round: every cube that is not yet i
 
 **Search and improvement** (`solve` in [`planner.py`](solver_algorithms/planning_methods/planner.py))
 - **Multi-start:** the planner is run many times with different random tie-breaks and settings.
+- **Parallel search:** multi-start and LNS run on all CPU cores but one at the same time (11 worker processes on a 12-core laptop); as soon as one planner run finishes, its result is compared with the best plan and the next run starts.
 - **LNS (Large Neighborhood Search):** a random prefix of the best plan is kept and the rest is re-planned; shorter plans are accepted.
 - **Shortening** ([`prune.py`](solver_algorithms/planning_methods/prune.py)): moves of a cube that leaves a cell and later comes back are removed, and a cube that moves in several separate blocks is sent along one shortest path instead. Every change is verified by replaying the whole plan.
 - Every result is checked with the **official simulator** before it is saved, and a new run always continues from the best saved solution.
@@ -202,16 +203,16 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
 | **ISS** | −0.0285 | −0.0274 | −0.1749 | **−0.9877** |
-| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9677** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9468** |
+| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9682** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9501** |
 
 Details of the path planning solutions:
 
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 567 | 6,000 |
-| **JWST** | 643 / 643 | 6,789 | 30,000 |
-| **Enterprise** | 1,430 / 1,472 | 11,283 | 100,000 |
+| **JWST** | 643 / 643 | 6,688 | 30,000 |
+| **Enterprise** | 1,434 / 1,472 | 11,416 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
