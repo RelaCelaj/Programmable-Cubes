@@ -152,6 +152,42 @@ def shortest_path(grid, goal, stamp, token, sx, sy, sz, max_states, lo, hi):
     return False, np.empty(0, dtype=np.int64)
 
 
+@njit(cache=True)
+def can_be_entered(grid, hx, hy, hz):
+    """
+    True if some cube standing next to the empty cell (hx, hy, hz) could pivot into it
+    with the official rules. A target cell that fails this test can never be filled.
+    """
+    for k in range(48):
+        px, py, pz = hx - DISP[k, 0], hy - DISP[k, 1], hz - DISP[k, 2]
+        for move in range(6):
+            ok, nx, ny, nz = pivot_destination(grid, px, py, pz, move)
+            if ok and nx == hx and ny == hy and nz == hz:
+                return True
+    return False
+
+
+@njit(cache=True)
+def flood_empty(grid, stamp, token, queue):
+    """Mark (stamp == token) every empty cell reachable from the grid corner through empty cells."""
+    sx, sy, sz = grid.shape
+    stamp[0, 0, 0] = token
+    queue[0, 0], queue[0, 1], queue[0, 2] = 0, 0, 0
+    head, tail = 0, 1
+    while head < tail:
+        x, y, z = queue[head, 0], queue[head, 1], queue[head, 2]
+        head += 1
+        for f in range(6):
+            nx, ny, nz = x + FACES[f, 0], y + FACES[f, 1], z + FACES[f, 2]
+            if nx < 0 or ny < 0 or nz < 0 or nx >= sx or ny >= sy or nz >= sz:
+                continue
+            if grid[nx, ny, nz] >= 0 or stamp[nx, ny, nz] == token:
+                continue
+            stamp[nx, ny, nz] = token
+            queue[tail, 0], queue[tail, 1], queue[tail, 2] = nx, ny, nz
+            tail += 1
+
+
 class FastCubes:
     """Cube ensemble on a dense grid. Cube IDs are indices into the initial position list."""
 
@@ -167,6 +203,7 @@ class FastCubes:
         self.hi = size - 4
         self.pos = positions - self.origin
         self.queue = np.empty((len(positions) + 1, 3), dtype=np.int64)
+        self.space_queue = np.empty((self.grid.size, 3), dtype=np.int64)
         for i, (x, y, z) in enumerate(self.pos):
             self.grid[x, y, z] = i
 
@@ -202,6 +239,25 @@ class FastCubes:
                                     x, y, z, max_states, self.lo, self.hi)
         self.grid[x, y, z] = cube
         return path if found else None
+
+    def outside_space(self):
+        """Token t such that (self.stamp == t) marks empty cells connected to the outside."""
+        token = self._next_token()
+        flood_empty(self.grid, self.stamp, token, self.space_queue)
+        return token
+
+    def teleport(self, cube, cell):
+        """Put a cube back on a cell without rules (only used to undo trial moves)."""
+        x, y, z = self.pos[cube]
+        self.grid[x, y, z] = -1
+        self.grid[cell] = cube
+        self.pos[cube] = cell
+
+    def snapshot(self):
+        return self.grid.copy(), self.pos.copy()
+
+    def restore(self, state):
+        self.grid[...], self.pos[...] = state
 
     def follow(self, cube, path):
         """Apply a path returned by path_to (moves are re-checked with the official rules)."""
