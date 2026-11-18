@@ -112,8 +112,7 @@ def growth_order(goal_cells, goal_type_at, occupied_types):
 
 def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise=1.0,
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
-         seal_check=True, rank_mode="depth", neutral_kicks=0.0, boost=None, max_kick_len=None,
-         log=None):
+         seal_check=True, rank_mode="depth", neutral_kicks=0.0, log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -147,11 +146,6 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
         rank_key = {cell: grow[cell] - 0.1 * enclosure[cell] + noise * rng.random() for cell in goal_cells}
     else:
         rank_key = {cell: -(depth[cell] + enclosure[cell]) + noise * rng.random() for cell in goal_cells}
-    if boost:
-        # Goal cells that stayed empty in earlier runs are filled earlier (learned priorities).
-        for cell in goal_cells:
-            point = tuple(int(v) for v in np.array(cell) + sim.origin)
-            rank_key[cell] -= boost.get(point, 0.0)
     ranked = sorted(goal_cells, key=rank_key.get)
     rank = {cell: i for i, cell in enumerate(ranked)}
     types_present = sorted(set(int(t) for t in start_types))
@@ -424,8 +418,6 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
             path = sim.path_to(c, mask, max_states=max_states)
             if path is None or len(path) == 0:
                 continue
-            if max_kick_len is not None and len(path) > max_kick_len:
-                continue  # long detours waste commands
             kicks_used += 1
             saved = (sim.grid.copy(), sim.pos.copy(), correct.copy(), len(commands), len(history))
             move_along(c, path)
