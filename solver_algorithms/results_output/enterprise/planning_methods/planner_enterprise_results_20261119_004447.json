@@ -1,0 +1,42 @@
+{
+  "problem": "Enterprise",
+  "algorithm": "path planning (BFS + ejection chains + multi-start + LNS)",
+  "fitness": -0.9501131142410015,
+  "correct_cubes": 1434,
+  "num_cubes": 1472,
+  "commands": 11416,
+  "max_commands": 100000,
+  "runtime_seconds": 1545.392734527588,
+  "planner_runs": 23,
+  "lns_steps": 173,
+  "best_run": {
+    "direction": "forward",
+    "seed": 447938638,
+    "window": 1.0,
+    "noise": 0.5,
+    "seal_check": false,
+    "time_limit": 54.58382964134216
+  },
+  "trace": [
+    [
+      0.7656722068786621,
+      -0.9467834741784037
+    ],
+    [
+      1104.5182626247406,
+      -0.9475528951486699
+    ],
+    [
+      1345.0933434963226,
+      -0.9484374960876369
+    ],
+    [
+      1500.2169969081879,
+      -0.9500972769953052
+    ],
+    [
+      1545.392734527588,
+      -0.9501131142410015
+    ]
+  ]
+}
