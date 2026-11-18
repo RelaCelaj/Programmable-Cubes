@@ -20,6 +20,8 @@ Both directions are tried with several random tie-breaks and the shortest
 complete solution is kept. Every result is verified with the official
 simulator before it is returned.
 """
+import multiprocessing
+import os
 import time
 from collections import deque
 
@@ -495,8 +497,59 @@ def block_starts(commands):
     return [i for i in range(1, len(commands)) if commands[i][0] != commands[i - 1][0]]
 
 
+# --- Parallel search ------------------------------------------------------
+# Each worker process keeps its own copy of the problem data and runs single
+# planner calls; the main process decides which results to keep.
+
+_WORKER = {}
+
+
+def _init_worker(init_pos, init_types, tgt, tgt_types, max_cmds):
+    _WORKER.update(init_pos=init_pos, init_types=init_types, tgt=tgt, tgt_types=tgt_types,
+                   max_cmds=max_cmds)
+
+
+def _run_task(task):
+    """One planner run. Returns (forward commands or None, reverse commands or None)."""
+    w = _WORKER
+    n = len(w["init_pos"])
+    direction, seed, params, prefix = task["direction"], task["seed"], task["params"], task["prefix"]
+    if direction == "forward":
+        commands, _, history = plan(w["init_pos"], w["init_types"], w["tgt"], w["tgt_types"],
+                                    seed=seed, prefix=prefix, **params)
+        return commands[:best_prefix(history, n, w["max_cmds"])], None
+    rev, sim, history = plan(w["tgt"], w["tgt_types"], w["init_pos"], w["init_types"],
+                             seed=seed, prefix=prefix, **params)
+    if history[-1][1] == n:
+        forward = reverse_to_forward(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"])
+    else:
+        forward = bridge_reverse_plan(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"],
+                                      seed=seed, time_limit=60.0)
+    return forward, rev
+
+
+class _InlinePool:
+    """Same interface as multiprocessing.Pool for workers=1 (runs tasks immediately)."""
+
+    class _Done:
+        def __init__(self, value):
+            self.value = value
+
+        def ready(self):
+            return True
+
+        def get(self):
+            return self.value
+
+    def apply_async(self, fn, args):
+        return self._Done(fn(*args))
+
+    def terminate(self):
+        pass
+
+
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
-          multistart_share=0.4, initial=None, fixed_params=None, log=print):
+          multistart_share=0.4, initial=None, fixed_params=None, workers=None, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
@@ -504,6 +557,10 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
        rest with a new random seed; accept shorter / better plans. Plans that
        came from the reverse direction are improved in the reverse direction.
     3. Shorten the best plan (consolidate split moves, prune excursions).
+
+    Steps 1 and 2 run in parallel on `workers` processes (default: all CPU
+    cores but one): as soon as one planner run finishes, its result is
+    compared with the best plan and the next run is started.
     The official fitness function decides what "better" means.
     `initial` (a command list, e.g. the best solution of an earlier run) is
     used as the starting best solution.
@@ -512,6 +569,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     init_types = udp.initial_cube_types
     tgt, tgt_types = udp.target_cube_positions, udp.target_cube_types
     n, max_cmds = len(init_pos), setup["max_cmds"]
+    workers = workers or max(1, (os.cpu_count() or 2) - 1)
     rng = np.random.default_rng(seed)
     start = time.time()
     deadline = start + minutes * 60
@@ -523,16 +581,6 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     def count_correct(positions):
         return sum(target_type_at.get(tuple(int(v) for v in p)) == int(t)
                    for p, t in zip(positions, init_types))
-
-    def remaining(limit):
-        return max(1.0, limit - time.time())
-
-    def finish_reverse(rev_commands, rev_sim, history, run_seed):
-        """Forward plan from a reverse plan (through a bridge if it is incomplete)."""
-        if history[-1][1] == n:
-            return reverse_to_forward(rev_commands, rev_sim, init_pos, init_types, tgt_types)
-        return bridge_reverse_plan(rev_commands, rev_sim, init_pos, init_types, tgt_types,
-                                   seed=run_seed, time_limit=min(60.0, remaining(deadline)))
 
     best = {"fitness": 0.0, "commands": [], "run": None, "reverse": None}
     trace = []
@@ -552,60 +600,81 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     if initial:
         consider(list(initial), {"direction": "resumed"}, label="resumed from saved solution")
 
-    # 1. Multi-start
-    runs = 0
-    while time.time() < multistart_end or not best["commands"]:
-        if time.time() > deadline:
-            break
-        run_seed = int(rng.integers(1 << 30))
-        direction = directions[runs % len(directions)]
+    counts = {"runs": 0, "lns": 0}
+
+    def multistart_task(phase_end):
+        direction = directions[counts["runs"] % len(directions)]
+        counts["runs"] += 1
         params = dict(window=float(rng.choice([0.15, 0.3, 0.5])),
                       noise=float(rng.choice([0.5, 1.0, 2.0])),
                       seal_check=bool(rng.random() < 0.5),
                       rank_mode=str(rng.choice(["depth", "grow"])),
                       neutral_kicks=float(rng.choice([0.0, 0.3])),
                       max_kicks=int(rng.choice([300, 3000])),
-                      time_limit=remaining(min(deadline, multistart_end)))
+                      time_limit=max(1.0, phase_end - time.time()))
         params.update(fixed_params or {})
-        runs += 1
-        info = dict(direction=direction, seed=run_seed, **params)
-        if direction == "forward":
-            commands, _, history = plan(init_pos, init_types, tgt, tgt_types, seed=run_seed, **params)
-            consider(commands[:best_prefix(history, n, max_cmds)], info, label=f"run {runs:4d} (forward)")
-        else:
-            rev, sim, history = plan(tgt, tgt_types, init_pos, init_types, seed=run_seed, **params)
-            consider(finish_reverse(rev, sim, history, run_seed), info, reverse=rev,
-                     label=f"run {runs:4d} (reverse, {history[-1][1]}/{n} placed)")
+        return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=None,
+                    label=f"run {counts['runs']:4d} ({direction})")
 
-    # 2. LNS
-    lns_steps = 0
-    while time.time() < lns_end and best["commands"]:
-        lns_steps += 1
-        run_seed = int(rng.integers(1 << 30))
-        settings = dict(window=float(rng.choice([0.15, 0.3, 0.5, 1.0])),
-                        noise=float(rng.choice([0.5, 1.0, 2.0])),
-                        seal_check=bool(rng.random() < 0.5),
-                        time_limit=remaining(lns_end))
+    def lns_task(phase_end):
+        counts["lns"] += 1
+        params = dict(window=float(rng.choice([0.15, 0.3, 0.5, 1.0])),
+                      noise=float(rng.choice([0.5, 1.0, 2.0])),
+                      seal_check=bool(rng.random() < 0.5),
+                      time_limit=max(1.0, phase_end - time.time()))
         if best["reverse"] is not None:
-            rev_best = best["reverse"]
-            cuts = block_starts(rev_best)
-            if not cuts:
-                break
-            cut = cuts[int(rng.integers(len(cuts)))]
-            rev, sim, history = plan(tgt, tgt_types, init_pos, init_types, seed=run_seed,
-                                     prefix=rev_best[:cut], rank_mode="grow",
-                                     neutral_kicks=0.3, max_kicks=3000, **settings)
-            consider(finish_reverse(rev, sim, history, run_seed), dict(best["run"] or {}, lns_steps=lns_steps),
-                     reverse=rev, label=f"LNS {lns_steps:4d} (reverse, cut {cut})")
+            base, direction = best["reverse"], "reverse"
+            params.update(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)
         else:
-            cuts = block_starts(best["commands"])
-            if not cuts:
-                break
-            cut = cuts[int(rng.integers(len(cuts)))]
-            commands, _, history = plan(init_pos, init_types, tgt, tgt_types, seed=run_seed,
-                                        prefix=best["commands"][:cut], **settings)
-            consider(commands[:best_prefix(history, n, max_cmds)], dict(best["run"] or {}, lns_steps=lns_steps),
-                     label=f"LNS {lns_steps:4d} (cut {cut})")
+            base, direction = best["commands"], "forward"
+        cuts = block_starts(base)
+        if not cuts:
+            return None
+        cut = cuts[int(rng.integers(len(cuts)))]
+        return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=base[:cut],
+                    label=f"LNS {counts['lns']:4d} ({direction}, cut {cut})")
+
+    def run_phase(pool, make_task, phase_end):
+        """Keep `workers` planner runs busy until phase_end; consider every result."""
+        pending = []
+
+        def submit():
+            task = make_task(phase_end)
+            if task is not None:
+                pending.append((task, pool.apply_async(_run_task, (task,))))
+
+        for _ in range(workers):
+            submit()
+        while pending:
+            finished = [item for item in pending if item[1].ready()]
+            if not finished:
+                time.sleep(0.05)
+                continue
+            for item in finished:
+                pending.remove(item)
+                task, result = item
+                forward, rev = result.get()
+                info = dict(direction=task["direction"], seed=task["seed"], **task["params"])
+                consider(forward, info, reverse=rev, label=task["label"])
+                if time.time() < phase_end:
+                    submit()
+
+    if workers > 1:
+        context = multiprocessing.get_context("spawn")
+        pool = context.Pool(workers, initializer=_init_worker,
+                            initargs=(init_pos, init_types, tgt, tgt_types, max_cmds))
+    else:
+        _init_worker(init_pos, init_types, tgt, tgt_types, max_cmds)
+        pool = _InlinePool()
+    log(f"  using {workers} parallel worker(s)")
+    try:
+        run_phase(pool, multistart_task, multistart_end)
+        if not best["commands"]:  # keep searching until there is at least one plan
+            run_phase(pool, multistart_task, lns_end)
+        if best["commands"]:
+            run_phase(pool, lns_task, lns_end)
+    finally:
+        pool.terminate()
 
     # 3. Shorten
     if best["commands"]:
@@ -613,7 +682,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         commands = consolidate(init_pos, tgt, best["commands"], count_correct, minutes=left / 2)
         commands = prune(init_pos, tgt, commands, count_correct, minutes=left / 2)
         consider(commands, best["run"], reverse=None, label="consolidate + prune")
-    best["runs"] = runs
-    best["lns_steps"] = lns_steps
+    best["runs"] = counts["runs"]
+    best["lns_steps"] = counts["lns"]
     best["trace"] = trace
     return best
