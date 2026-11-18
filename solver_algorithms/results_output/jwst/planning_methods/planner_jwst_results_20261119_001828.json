@@ -1,0 +1,38 @@
+{
+  "problem": "JWST",
+  "algorithm": "path planning (BFS + ejection chains + multi-start + LNS)",
+  "fitness": -0.9681453037037038,
+  "correct_cubes": 643,
+  "num_cubes": 643,
+  "commands": 6688,
+  "max_commands": 30000,
+  "runtime_seconds": 1538.3124952316284,
+  "planner_runs": 44,
+  "lns_steps": 108,
+  "best_run": {
+    "direction": "forward",
+    "seed": 1052812421,
+    "window": 1.0,
+    "noise": 2.0,
+    "seal_check": false,
+    "time_limit": 29.24168086051941
+  },
+  "trace": [
+    [
+      1.8478662967681885,
+      -0.9676642444444445
+    ],
+    [
+      1488.118150472641,
+      -0.9677595037037038
+    ],
+    [
+      1505.7978842258453,
+      -0.9681072
+    ],
+    [
+      1538.311487197876,
+      -0.9681453037037038
+    ]
+  ]
+}
