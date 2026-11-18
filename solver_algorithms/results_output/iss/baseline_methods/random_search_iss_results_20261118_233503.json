@@ -1,7 +1,7 @@
 {
   "algorithm": "Random Search",
   "problem": "ISS",
-  "timestamp": "2026-11-17T21:43:49.372628",
+  "timestamp": "2026-11-18T23:35:03.663528",
   "parameters": {
     "n_iterations": 1000,
     "random_seed": 42,
@@ -15,8 +15,8 @@
     "best_fitness": -0.028504997060552616,
     "best_moves": 149,
     "chromosome_length": 299,
-    "execution_time": 6.404108285903931,
-    "iterations_per_second": 156.1497643943807,
+    "execution_time": 8.905079126358032,
+    "iterations_per_second": 112.29546484770837,
     "resource_efficiency": 97.51666666666667
   },
   "statistics": {
@@ -2335,11 +2335,11 @@
     ]
   },
   "visualization_files": {
-    "results_file": "C:\\Users\\celaj\\Programmable-Cubes\\solver\\baselines\\iss\\..\\..\\..\\solver\\baselines\\iss\\..\\..\\..\\solver\\results\\iss\\baselines\\random_search_iss_results_20261117_214349.json",
+    "results_file": "C:\\Users\\celaj\\Programmable-Cubes\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\results_output\\iss\\baseline_methods\\random_search_iss_results_20261118_233503.json",
     "plots": {
-      "ensemble": "C:\\Users\\celaj\\Programmable-Cubes\\solver\\baselines\\iss\\..\\..\\..\\solver\\baselines\\iss\\..\\..\\..\\solver\\results\\iss\\baselines\\random_search_iss_ensemble_20261117_214349.png",
-      "target": "C:\\Users\\celaj\\Programmable-Cubes\\solver\\baselines\\iss\\..\\..\\..\\solver\\baselines\\iss\\..\\..\\..\\solver\\results\\iss\\baselines\\random_search_iss_target_20261117_214349.png"
+      "ensemble": "C:\\Users\\celaj\\Programmable-Cubes\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\results_output\\iss\\baseline_methods\\random_search_iss_ensemble_20261118_233503.png",
+      "target": "C:\\Users\\celaj\\Programmable-Cubes\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\results_output\\iss\\baseline_methods\\random_search_iss_target_20261118_233503.png"
     },
-    "convergence_plot": "C:\\Users\\celaj\\Programmable-Cubes\\solver\\baselines\\iss\\..\\..\\..\\solver\\baselines\\iss\\..\\..\\..\\solver\\results\\iss\\baselines\\random_search_iss_convergence_20261117_214349.png"
+    "convergence_plot": "C:\\Users\\celaj\\Programmable-Cubes\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\baseline_methods\\iss\\..\\..\\..\\solver_algorithms\\results_output\\iss\\baseline_methods\\random_search_iss_convergence_20261118_233503.png"
   }
 }
