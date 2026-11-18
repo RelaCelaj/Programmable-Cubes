@@ -1061,10 +1061,6 @@
                   2,
                   106,
                   2,
-                  20,
-                  0,
-                  20,
-                  1,
                   88,
                   3,
                   121,
@@ -12001,11 +11997,15 @@
                   0,
                   -1,
                   0,
+                  -1,
+                  0,
+                  -1,
+                  0,
                   -1
             ],
             "problem": "iss",
             "challenge": "spoc-3-programmable-cubes",
             "name": "Path planning solver - ISS",
-            "description": "fitness -0.98762, 148/148 cubes, 569 commands"
+            "description": "fitness -0.98767, 148/148 cubes, 567 commands"
       }
 ]
