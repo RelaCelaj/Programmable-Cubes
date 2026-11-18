@@ -165,64 +165,8 @@ def main():
     print(f"Solution Complexity: {best_moves} movement operations")
     print(f"Representation Length: {len(best_chromosome)} elements")
 
-    # Comparative Performance Analysis
-    reference_fitness_values = {
-        "championship_optimum": -0.991,  # Historical championship performance
-        "competitive_threshold": -0.5,  # Competitive algorithm threshold
-        "baseline_reference": 0.186  # Typical baselines performance
-    }
-
     current_fitness = best_fitness
-
-    print(f"\nCOMPARATIVE PERFORMANCE ANALYSIS:")
-    print(f"  • Championship optimum (reference): {reference_fitness_values['championship_optimum']:.6f}")
-    print(f"  • Competitive threshold: {reference_fitness_values['competitive_threshold']:.6f}")
-    print(f"  • Baseline reference: {reference_fitness_values['baseline_reference']:.6f}")
-    print(f"  • Achieved performance: {current_fitness:.6f}")
-
-    # Calculate relative performance metrics
-    if current_fitness < reference_fitness_values['baseline_reference']:
-        improvement = reference_fitness_values['baseline_reference'] - current_fitness
-        print(f"  • Improvement over baselines: {improvement:.6f}")
-    else:
-        gap = current_fitness - reference_fitness_values['baseline_reference']
-        print(f"  • Performance gap from baselines: {gap:.6f}")
-
-    # Academic performance classification
-    if current_fitness <= reference_fitness_values['championship_optimum']:
-        performance_class = "EXCEPTIONAL"
-        performance_description = "Championship-level optimization achieved"
-        academic_rating = "A+"
-    elif current_fitness < -0.8:
-        progress = (abs(current_fitness) / 0.991) * 100
-        performance_class = "EXCELLENT"
-        performance_description = f"Elite optimization performance ({progress:.1f}% of theoretical optimum)"
-        academic_rating = "A"
-    elif current_fitness < reference_fitness_values['competitive_threshold']:
-        progress = (abs(current_fitness) / 0.991) * 100
-        performance_class = "VERY_GOOD"
-        performance_description = f"Strong optimization performance ({progress:.1f}% of theoretical optimum)"
-        academic_rating = "B+"
-    elif current_fitness < 0:
-        progress = (abs(current_fitness) / 0.991) * 100
-        performance_class = "GOOD"
-        performance_description = f"Competitive optimization achieved ({progress:.1f}% of theoretical optimum)"
-        academic_rating = "B"
-    elif current_fitness < reference_fitness_values['baseline_reference']:
-        improvement_pct = ((reference_fitness_values['baseline_reference'] - current_fitness) /
-                           reference_fitness_values['baseline_reference']) * 100
-        performance_class = "SATISFACTORY"
-        performance_description = f"Above-baselines performance ({improvement_pct:.1f}% improvement)"
-        academic_rating = "C+"
-    else:
-        performance_class = "BASELINE"
-        performance_description = "Typical baselines performance achieved"
-        academic_rating = "C"
-
-    print(f"\nPERFORMANCE CLASSIFICATION:")
-    print(f"  • Class: {performance_class}")
-    print(f"  • Description: {performance_description}")
-    print(f"  • Academic Rating: {academic_rating}")
+    print(f"\nAchieved fitness: {current_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
     # Solution Transformation and Submission Generation
     print(f"\n" + "=" * 80)
@@ -273,7 +217,6 @@ def main():
     print(f"\n" + "=" * 80)
     print("EXPERIMENTAL PROTOCOL COMPLETED SUCCESSFULLY")
     print("=" * 80)
-    print(f"Performance Classification: {performance_class} ({academic_rating})")
     print(f"Algorithmic Approach: Stochastic Random Search")
     print(f"Total Experimental Runtime: {total_execution_time:.2f} seconds")
     print(f"Optimization Efficiency: {results_data['results']['iterations_per_second']:.1f} iterations/second")

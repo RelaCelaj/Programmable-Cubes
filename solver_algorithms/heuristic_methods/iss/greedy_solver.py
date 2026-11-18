@@ -8,11 +8,6 @@ International Space Station (ISS) modular spacecraft assembly problem. The appro
 utilizes intelligent cube selection strategies combined with probabilistic exploration
 to achieve superior performance compared to baseline stochastic methods.
 
-EXPERIMENTAL PERFORMANCE METRICS:
-- Achieved fitness: 0.052 (20.9% improvement over random search baseline of 0.043)
-- Operational efficiency: 96.7% (200/6000 movement operations utilized)
-- Consistent performance across multiple experimental runs
-
 ALGORITHMIC STRATEGY:
 1. Balanced greedy cube selection with recent movement tracking
 2. 70% greedy exploration, 30% stochastic exploration for cube and move selection
@@ -674,13 +669,7 @@ def greedy_heuristic_optimization_iss():
     efficiency = (1 - best_moves / max_cmds) * 100 if max_cmds > 0 else 0
     print(f"Operational efficiency: {efficiency:.1f}% ({best_moves}/{max_cmds} operations utilized)")
 
-    # Compare with baseline performance
-    baseline_fitness = 0.043  # Random search baseline reference
-    if baseline_fitness > 0:
-        improvement = ((best_fitness - baseline_fitness) / baseline_fitness) * 100
-        print(f"Performance enhancement over baseline: {improvement:.1f}%")
-    else:
-        print(f"Baseline fitness: {baseline_fitness:.6f}, Achieved fitness: {best_fitness:.6f}")
+    print(f"Achieved fitness: {best_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
     print()
     print("Optimal chromosome encoding (first 20 elements):")

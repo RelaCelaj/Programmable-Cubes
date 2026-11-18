@@ -129,66 +129,8 @@ def main():
     print(f"Number of moves: {best_moves}")
     print(f"Chromosome length: {len(best_chromosome)}")
 
-    # Performance analysis with corrected fitness understanding
-    target_fitness = -0.991
-    baseline_fitness = 0.186  # Original baselines performance
     current_fitness = best_fitness
-
-    print()
-    print("Performance Analysis:")
-    print(f"  • Baseline performance: {baseline_fitness:.6f}")
-    print(f"  • Target performance: {target_fitness:.6f}")
-    print(f"  • Achieved performance: {current_fitness:.6f}")
-
-    # Calculate performance improvements
-    improvement_over_baseline = baseline_fitness - current_fitness
-    print(f"  • Improvement over baselines: {improvement_over_baseline:.6f}")
-
-
- # Determine performance classification
-    if current_fitness <= target_fitness:
-        performance_classification = "CHAMPION"
-        expected_ranking = "1st-3rd place"
-        print(f"  • Status: Championship performance achieved")
-    elif current_fitness < -0.8:
-        progress_percentage = (abs(current_fitness) / 0.991) * 100
-        performance_classification = "ELITE"
-        expected_ranking = "Top 3"
-        print(f"  • Status: Elite performance | Progress: {progress_percentage:.1f}%")
-    elif current_fitness < -0.5:
-        progress_percentage = (abs(current_fitness) / 0.991) * 100
-        performance_classification = "EXCELLENT"
-        expected_ranking = "Top 5"
-        print(f"  • Status: Excellent performance | Progress: {progress_percentage:.1f}%")
-    elif current_fitness < -0.2:
-        progress_percentage = (abs(current_fitness) / 0.991) * 100
-        performance_classification = "VERY_GOOD"
-        expected_ranking = "Top 10"
-        print(f"  • Status: Very good performance | Progress: {progress_percentage:.1f}%")
-    elif current_fitness < 0:
-        progress_percentage = (abs(current_fitness) / 0.991) * 100
-        performance_classification = "COMPETITIVE"
-        expected_ranking = "Top 15"
-        print(f"  • Status: Competitive performance | Progress: {progress_percentage:.1f}%")
-    else:
-        if improvement_over_baseline > 0:
-            improvement_percentage = (improvement_over_baseline / baseline_fitness) * 100
-            performance_classification = "IMPROVED"
-            expected_ranking = "Better than baselines"
-            print(f"  • Status: Improved performance | {improvement_percentage:.1f}% better than baselines")
-        else:
-            performance_classification = "EXPERIMENTAL"
-            expected_ranking = "Experimental"
-            print(f"  • Status: Experimental result")
-
-    print(f"  • Performance Classification: {performance_classification}")
-    print(f"  • Expected Ranking: {expected_ranking}")
-
-    # Validate optimization direction
-    if current_fitness < baseline_fitness:
-        print("  • Optimization Direction: Confirmed correct (algorithm working properly)")
-    else:
-        print("  • Optimization Direction: May require further optimization")
+    print(f"\nAchieved fitness: {current_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
         # Convert chromosome to standard decision vector format
     print()
@@ -216,9 +158,6 @@ def main():
         f"(4) Adaptive mutation rate adjustment for stagnation prevention. "
         f"Configuration: Population=100, Generations=250, comprehensive optimization strategy. "
         f"Performance: {current_fitness:.6f} fitness with {best_moves} moves. "
-        f"Classification: {performance_classification}. "
-        f"Improvement over baselines: {improvement_over_baseline:.6f}. "
-        f"Expected ranking: {expected_ranking}."
     )
     
     # Create properly formatted submission
@@ -251,18 +190,6 @@ def main():
     print()
     print("=" * 80)
     print("Submission Generation Completed")
-    print(f"Performance Level: {performance_classification}")
-    print(f"Expected Ranking: {expected_ranking}")
-
-    if current_fitness <= target_fitness:
-        print("Result: Championship-level submission ready")
-    elif current_fitness < 0:
-        print("Result: Competitive submission ready")
-    elif improvement_over_baseline > 0:
-        print("Result: Improved baseline submission ready")
-    else:
-        print("Result: Experimental submission ready")
-
     print(f"Total execution time: {execution_time:.1f} seconds")
     print("=" * 80)
 

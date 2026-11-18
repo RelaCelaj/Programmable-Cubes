@@ -95,11 +95,7 @@ def main():
     print(f"Solution complexity: {best_moves} operations")
     print(f"Chromosome encoding length: {len(best_chromosome)}")
 
-    # Academic performance analysis
-    baseline_fitness = 0.043  # Random search baseline reference
-    if baseline_fitness > 0:
-        improvement = ((best_fitness - baseline_fitness) / baseline_fitness) * 100
-        print(f"Performance enhancement over baseline: {improvement:.1f}%")
+    print(f"Fitness scale: 0 = initial configuration, -1 = perfect (lower is better)")
 
     # Generate standardized decision vector for submission
     print(f"\nGenerating standardized decision vector for competition submission...")

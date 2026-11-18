@@ -111,27 +111,8 @@ def main():
     print(f"Optimal moves: {optimal_moves}")
     print(f"Chromosome length: {len(optimal_chromosome)}")
 
-    # Performance analysis
-    target_fitness = -0.991  # Championship target
-    baseline_fitness = 0.186  # Typical baseline performance
-    current_fitness = best_fitness
-
-    print(f"\nPERFORMANCE ANALYSIS:")
-    print(f"Baseline performance (typical): {baseline_fitness:.6f}")
-    print(f"Target performance (1st place): {target_fitness:.6f}")
-    print(f"Achieved performance: {current_fitness:.6f}")
-
-    # Calculate performance relative to baseline
-    if current_fitness < baseline_fitness:
-        improvement = baseline_fitness - current_fitness
-        print(f"Improvement over baseline: {improvement:.6f}")
-    else:
-        gap = current_fitness - baseline_fitness
-        print(f"Gap from baseline: {gap:.6f}")
-
-    # Status determination without emojis or rankings
-    print(f"Performance status: Academic research implementation")
-    print(f"Algorithm type: Greedy heuristic optimization")
+    # Fitness 0 = initial configuration, -1 = perfect; lower is better
+    print(f"\nAchieved fitness: {best_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
     # Convert chromosome to proper decision vector format
     # JWST requires exactly 60001 elements: 30000 moves (cube_id, move_id pairs) + terminating -1
@@ -174,8 +155,6 @@ def main():
 
     print(f"\n" + "=" * 70)
     print("GREEDY HEURISTIC OPTIMIZATION SUBMISSION READY!")
-    print(f"Performance Level: Academic research implementation")
-    print(f"Algorithm Type: Greedy heuristic optimization")
     print(f"Total time: {execution_time:.1f} seconds")
     print("=" * 70)
 

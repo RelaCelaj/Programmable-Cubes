@@ -114,27 +114,8 @@ def main():
     print(f"Optimal moves: {optimal_moves}")
     print(f"Configuration length: {len(optimal_chromosome)}")
 
-    # Performance analysis for Enterprise
-    target_fitness = -0.8  # Championship target for Enterprise
-    baseline_fitness = 0.015  # Random search baseline for Enterprise
-    current_fitness = optimal_fitness
-
-    print(f"\nPERFORMANCE ANALYSIS:")
-    print(f"Random search baseline: {baseline_fitness:.6f}")
-    print(f"Target performance (1st place): {target_fitness:.6f}")
-    print(f"Achieved performance: {current_fitness:.6f}")
-
-    # Calculate improvement over random search
-    if current_fitness < baseline_fitness:
-        improvement = baseline_fitness - current_fitness
-        improvement_pct = (improvement / baseline_fitness) * 100
-        print(f"Improvement over random search: {improvement:.6f} ({improvement_pct:.1f}%)")
-    else:
-        gap = current_fitness - baseline_fitness
-        print(f"Gap from random search baseline: {gap:.6f}")
-
-    print(f"Performance status: Academic research implementation")
-    print(f"Algorithm type: Greedy heuristic optimization")
+    # Fitness 0 = initial configuration, -1 = perfect; lower is better
+    print(f"\nAchieved fitness: {optimal_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
     # Convert chromosome to decision vector
     print(f"\nConverting chromosome to decision vector...")
@@ -179,8 +160,6 @@ def main():
 
     print(f"\n" + "=" * 70)
     print("GREEDY HEURISTIC OPTIMIZATION SUBMISSION READY!")
-    print(f"Performance Level: Academic research implementation")
-    print(f"Algorithm Type: Greedy heuristic optimization")
     print(f"Total time: {execution_time:.1f} seconds")
     print("=" * 70)
 
