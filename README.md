@@ -22,10 +22,11 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 7. [Project Structure](#project-structure)
 8. [Installation](#installation)
 9. [Running the Algorithms](#running-the-algorithms)
-10. [Output Files](#output-files)
-11. [Running on Kaggle](#running-on-kaggle)
-12. [Technologies](#technologies)
-13. [Acknowledgements](#acknowledgements)
+10. [Tests](#tests)
+11. [Output Files](#output-files)
+12. [Running on Kaggle](#running-on-kaggle)
+13. [Technologies](#technologies)
+14. [Acknowledgements](#acknowledgements)
 
 ---
 
@@ -293,9 +294,12 @@ Programmable-Cubes/
 │   │   ├── iss/        submit_planner_iss.py
 │   │   ├── jwst/       submit_planner_jwst.py
 │   │   └── enterprise/ submit_planner_enterprise.py
-│   ├── results_output/               # Plots and JSON results of every run
-│   │   └── <instance>/<method>/
-│   └── test.py
+│   └── results_output/               # Plots and JSON results (latest run of each method)
+│       └── <instance>/<method>/
+├── tests/                            # Checks that the results can be trusted
+│   ├── test_fast_simulator.py        #   fast simulator == official simulator
+│   ├── test_planner.py               #   planner produces only legal moves
+│   └── test_submissions.py           #   all submissions valid + official fitness
 ├── final_submissions/                # Competition submission files (.json)
 ├── requirements.txt
 └── README.md
@@ -363,6 +367,26 @@ python solver_algorithms/optimization_methods/enterprise/submit_enhanced_ga_ente
 The first run is a few seconds slower because **Numba** compiles the simulator functions; later runs use the cache.
 
 To experiment, change the constants at the top of each baseline solver file (for example `N_ITERATIONS`, `POPULATION_SIZE`, `GENERATIONS`) or the per-instance `SETTINGS` in `run_planner.py`.
+
+---
+
+## Tests
+
+Three checks show that the reported results can be trusted. Run them from the project root:
+
+```bash
+python tests/test_fast_simulator.py   # ~10 s
+python tests/test_planner.py          # ~5 s
+python tests/test_submissions.py      # ~5 s
+```
+
+| Test | What it checks |
+|---|---|
+| `test_fast_simulator.py` | Thousands of random moves on ISS, JWST and Enterprise give **exactly the same** decisions and final positions in the fast simulator and in the official ESA simulator. |
+| `test_planner.py` | A planner run on ISS produces only moves that the **official simulator accepts**, and reaches a fitness below −0.9. |
+| `test_submissions.py` | Every file in `final_submissions/` has the official format (challenge id, problem id, length, bounds, final `-1`) and its fitness is **recomputed with the official simulator**. |
+
+The tests are written as plain functions, so they also run with `pytest tests` if pytest is installed.
 
 ---
 
