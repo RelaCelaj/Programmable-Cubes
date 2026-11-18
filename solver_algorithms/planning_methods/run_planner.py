@@ -27,6 +27,16 @@ from solver_algorithms.planning_methods.planner import solve, to_chromosome
 
 CHALLENGE_ID = "spoc-3-programmable-cubes"
 
+# What works best for each problem (found by experiments, see README):
+# ISS and Enterprise are solved best forward; JWST only gets complete in the
+# reverse direction with growth ordering, neutral kicks and a bridge.
+SETTINGS = {
+    "ISS": dict(),
+    "JWST": dict(directions=("reverse",),
+                 fixed_params=dict(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)),
+    "Enterprise": dict(directions=("forward",)),
+}
+
 
 def load_saved_commands(path):
     """Command list stored in an earlier submission file (None if there is none)."""
@@ -77,7 +87,7 @@ def run(problem, minutes, seed=0):
 
     saved = load_saved_commands(submission_path)
     start = time.time()
-    best = solve(udp, init, minutes=minutes, seed=seed, initial=saved)
+    best = solve(udp, init, minutes=minutes, seed=seed, initial=saved, **SETTINGS.get(problem, {}))
     elapsed = time.time() - start
 
     # Official verification of the final solution

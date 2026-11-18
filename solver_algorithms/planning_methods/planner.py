@@ -26,6 +26,7 @@ from collections import deque
 import numpy as np
 
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
+from solver_algorithms.planning_methods.prune import consolidate, prune
 
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 POCKET = 5  # an empty cell with this many occupied faces can no longer be entered
@@ -74,9 +75,45 @@ def goal_depths(goal_cells):
     return depth
 
 
+def growth_order(goal_cells, goal_type_at, occupied_types):
+    """
+    Graph distance of every goal cell from the goal cells that are already
+    correctly occupied (the "roots"). Filling in this order grows sparse,
+    tree-like goal shapes branch by branch, so no gap is left in the middle of
+    a chain of cubes (such a gap could never be entered again).
+    """
+    cells = set(goal_cells)
+    dist = {}
+    queue = deque()
+    for cell in goal_cells:
+        if occupied_types.get(cell) == goal_type_at[cell]:
+            dist[cell] = 0
+            queue.append(cell)
+    if not queue:  # no roots: start next to the existing structure
+        for cell in goal_cells:
+            if any(_shift(cell, f) in occupied_types for f in FACES):
+                dist[cell] = 0
+                queue.append(cell)
+    while True:
+        while queue:
+            p = queue.popleft()
+            for f in FACES:
+                q = _shift(p, f)
+                if q in cells and q not in dist:
+                    dist[q] = dist[p] + 1
+                    queue.append(q)
+        rest = [cell for cell in goal_cells if cell not in dist]
+        if not rest:
+            return dist
+        far = max(dist.values(), default=0) + 1
+        dist[rest[0]] = far
+        queue.append(rest[0])
+
+
 def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise=1.0,
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
-         seal_check=True, log=None):
+         seal_check=True, rank_mode="depth", neutral_kicks=0.0, boost=None, max_kick_len=None,
+         log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -104,7 +141,17 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
     # otherwise they can turn into pockets that no cube can pivot into any more.
     goal_set = set(goal_cells)
     enclosure = {cell: sum(_shift(cell, f) in goal_set for f in FACES) for cell in goal_cells}
-    rank_key = {cell: -(depth[cell] + enclosure[cell]) + noise * rng.random() for cell in goal_cells}
+    if rank_mode == "grow":
+        occupied_types = {tuple(int(v) for v in sim.pos[c]): int(start_types[c]) for c in range(len(start_pos))}
+        grow = growth_order(goal_cells, goal_type_at, occupied_types)
+        rank_key = {cell: grow[cell] - 0.1 * enclosure[cell] + noise * rng.random() for cell in goal_cells}
+    else:
+        rank_key = {cell: -(depth[cell] + enclosure[cell]) + noise * rng.random() for cell in goal_cells}
+    if boost:
+        # Goal cells that stayed empty in earlier runs are filled earlier (learned priorities).
+        for cell in goal_cells:
+            point = tuple(int(v) for v in np.array(cell) + sim.origin)
+            rank_key[cell] -= boost.get(point, 0.0)
     ranked = sorted(goal_cells, key=rank_key.get)
     rank = {cell: i for i, cell in enumerate(ranked)}
     types_present = sorted(set(int(t) for t in start_types))
@@ -262,14 +309,18 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
         if not free:
             return []
         free_arr = np.array(free)
-        kicks = []
+        wrong_arr = np.array([sim.pos[c] for c in range(n) if not correct[c]])
+        kicks = []  # (priority, tie-break, cube, destination mask)
         for c in range(n):
             here = np.array(cell_of(c))
             near = np.abs(free_arr - here).sum(axis=1) <= kick_radius
-            if correct[c] and not near.any():
+            # Digging: correct cubes that surround a stuck wrong cube may have to step aside.
+            dig_dist = int(np.abs(wrong_arr - here).sum(axis=1).min()) if correct[c] and len(wrong_arr) else 99
+            if correct[c] and not near.any() and dig_dist > 2:
                 continue
             if not sim.can_leave(c):
                 continue
+            tie = rng.random()
             if correct[c]:
                 # Relay: a correct cube moves into a hole of its own type and leaves
                 # its old cell free for a wrong cube that cannot reach the hole itself.
@@ -279,21 +330,26 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
                     if goal_type_at[g] == t:
                         relay[g] = 1
                 if relay.any():
-                    kicks.append((c, relay))
+                    kicks.append((1, tie, c, relay))
             # Park the cube on a non-goal cell next to the holes it should help with.
             mask = np.zeros(shape, dtype=np.uint8)
             targets = free_arr if not correct[c] else free_arr[near]
+            if len(targets) == 0:
+                targets = here[None, :]  # digging cube: park it close to where it was
             for g in targets:
                 lo = np.maximum(g - kick_radius, 0)
                 hi = np.minimum(g + kick_radius + 1, shape)
                 mask[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]] = 1
             mask &= non_goal
             mask[tuple(here)] = 0
-            kicks.append((c, mask))
+            if correct[c] and dig_dist <= 2:
+                kicks.append((0, dig_dist + tie, c, mask))  # dig next to a stuck cube first
+            else:
+                kicks.append((2, tie, c, mask))
             # Or simply step aside to the nearest non-goal cell.
-            kicks.append((c, non_goal.copy()))
-        rng.shuffle(kicks)
-        return kicks
+            kicks.append((3, tie, c, non_goal.copy()))
+        kicks.sort(key=lambda k: (k[0], k[1]))
+        return [(c, mask) for _, _, c, mask in kicks]
 
     def chain_fill(hole, depth, fanout, trail):
         """
@@ -368,11 +424,15 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
             path = sim.path_to(c, mask, max_states=max_states)
             if path is None or len(path) == 0:
                 continue
+            if max_kick_len is not None and len(path) > max_kick_len:
+                continue  # long detours waste commands
             kicks_used += 1
             saved = (sim.grid.copy(), sim.pos.copy(), correct.copy(), len(commands), len(history))
             move_along(c, path)
             place_all(1.0)
-            if int(correct.sum()) > before:
+            after = int(correct.sum())
+            # Neutral kicks (same number of correct cubes) are sometimes kept to escape plateaus.
+            if after > before or (after == before and rng.random() < neutral_kicks):
                 improved = True
                 break
             sim.grid[...], sim.pos[...], correct[...] = saved[0], saved[1], saved[2]
@@ -390,6 +450,7 @@ def reverse_to_forward(commands, sim, init_pos, init_types, target_types):
 
     After the reverse plan every target-indexed cube k sits on an initial
     position; that position tells which initial cube ID it corresponds to.
+    `init_pos` may also be the positions of the initial cubes after a bridge.
     """
     index = {tuple(int(v) for v in p): i for i, p in enumerate(np.asarray(init_pos))}
     final = sim.positions()
@@ -400,6 +461,25 @@ def reverse_to_forward(commands, sim, init_pos, init_types, target_types):
             return None
         mapping[k] = i
     return [(mapping[k], m ^ 1) for k, m in reversed(commands)]
+
+
+def bridge_reverse_plan(rev_commands, rev_sim, init_pos, init_types, tgt_types, seed=0, time_limit=None):
+    """
+    Make an incomplete reverse plan usable.
+
+    The reverse plan ends in a state Y that equals the initial configuration
+    except for a few cubes left elsewhere. A short forward "bridge" plan moves
+    exactly those cubes from the initial configuration to Y; then
+    bridge + inverted reverse plan solves the whole problem.
+    """
+    y_pos = rev_sim.positions()
+    bridge, bridge_sim, history = plan(init_pos, init_types, y_pos, tgt_types, seed=seed,
+                                       rank_mode="grow", max_kicks=3000, neutral_kicks=0.3,
+                                       time_limit=time_limit)
+    if history[-1][1] != len(init_pos):
+        return None
+    tail = reverse_to_forward(rev_commands, rev_sim, bridge_sim.positions(), init_types, tgt_types)
+    return None if tail is None else bridge + tail
 
 
 def best_prefix(history, n, max_cmds):
@@ -424,12 +504,14 @@ def block_starts(commands):
 
 
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
-          multistart_share=0.4, initial=None, log=print):
+          multistart_share=0.4, initial=None, fixed_params=None, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
     2. LNS: repeatedly keep a random prefix of the best plan and re-plan the
-       rest with a new random seed; accept shorter / better plans.
+       rest with a new random seed; accept shorter / better plans. Plans that
+       came from the reverse direction are improved in the reverse direction.
+    3. Shorten the best plan (consolidate split moves, prune excursions).
     The official fitness function decides what "better" means.
     `initial` (a command list, e.g. the best solution of an earlier run) is
     used as the starting best solution.
@@ -442,14 +524,43 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     start = time.time()
     deadline = start + minutes * 60
     multistart_end = start + minutes * 60 * multistart_share
+    lns_end = deadline - 0.15 * minutes * 60  # the rest is kept for shortening
 
-    best = {"fitness": 0.0, "commands": [], "run": None}
+    target_type_at = {tuple(int(v) for v in p): int(t) for p, t in zip(tgt, tgt_types)}
+
+    def count_correct(positions):
+        return sum(target_type_at.get(tuple(int(v) for v in p)) == int(t)
+                   for p, t in zip(positions, init_types))
+
+    def remaining(limit):
+        return max(1.0, limit - time.time())
+
+    def finish_reverse(rev_commands, rev_sim, history, run_seed):
+        """Forward plan from a reverse plan (through a bridge if it is incomplete)."""
+        if history[-1][1] == n:
+            return reverse_to_forward(rev_commands, rev_sim, init_pos, init_types, tgt_types)
+        return bridge_reverse_plan(rev_commands, rev_sim, init_pos, init_types, tgt_types,
+                                   seed=run_seed, time_limit=min(60.0, remaining(deadline)))
+
+    best = {"fitness": 0.0, "commands": [], "run": None, "reverse": None}
     trace = []
+
+    def consider(commands, info, reverse=None, label=""):
+        nonlocal best
+        if not commands or len(commands) > max_cmds:
+            return False
+        fitness = udp.fitness(to_chromosome(commands))[0]
+        if fitness >= best["fitness"]:
+            return False
+        best = {"fitness": fitness, "commands": commands, "run": info, "reverse": reverse}
+        trace.append((time.time() - start, fitness))
+        log(f"  {label}: fitness {fitness:.5f}, {len(commands)} commands")
+        return True
+
     if initial:
-        best = {"fitness": udp.fitness(to_chromosome(initial))[0], "commands": list(initial),
-                "run": {"direction": "resumed"}}
-        trace.append((0.0, best["fitness"]))
-        log(f"  resumed from saved solution: fitness {best['fitness']:.5f}, {len(initial)} commands")
+        consider(list(initial), {"direction": "resumed"}, label="resumed from saved solution")
+
+    # 1. Multi-start
     runs = 0
     while time.time() < multistart_end or not best["commands"]:
         if time.time() > deadline:
@@ -459,51 +570,57 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         params = dict(window=float(rng.choice([0.15, 0.3, 0.5])),
                       noise=float(rng.choice([0.5, 1.0, 2.0])),
                       seal_check=bool(rng.random() < 0.5),
-                      time_limit=max(1.0, min(deadline, multistart_end) - time.time()))
+                      rank_mode=str(rng.choice(["depth", "grow"])),
+                      neutral_kicks=float(rng.choice([0.0, 0.3])),
+                      max_kicks=int(rng.choice([300, 3000])),
+                      time_limit=remaining(min(deadline, multistart_end)))
+        params.update(fixed_params or {})
         runs += 1
+        info = dict(direction=direction, seed=run_seed, **params)
         if direction == "forward":
             commands, _, history = plan(init_pos, init_types, tgt, tgt_types, seed=run_seed, **params)
-            commands = commands[:best_prefix(history, n, max_cmds)]
+            consider(commands[:best_prefix(history, n, max_cmds)], info, label=f"run {runs:4d} (forward)")
         else:
-            commands, sim, history = plan(tgt, tgt_types, init_pos, init_types, seed=run_seed, **params)
-            if history[-1][1] != n:
-                continue
-            commands = reverse_to_forward(commands, sim, init_pos, init_types, tgt_types)
-            if commands is None:
-                continue
-        if not commands or len(commands) > max_cmds:
-            continue
-        fitness = udp.fitness(to_chromosome(commands))[0]
-        if fitness < best["fitness"]:
-            best = {"fitness": fitness, "commands": commands,
-                    "run": dict(direction=direction, seed=run_seed, **params)}
-            trace.append((time.time() - start, fitness))
-            log(f"  run {runs:4d} ({direction}): fitness {fitness:.5f}, {len(commands)} commands")
+            rev, sim, history = plan(tgt, tgt_types, init_pos, init_types, seed=run_seed, **params)
+            consider(finish_reverse(rev, sim, history, run_seed), info, reverse=rev,
+                     label=f"run {runs:4d} (reverse, {history[-1][1]}/{n} placed)")
 
-    # LNS: keep a prefix, re-plan the suffix.
+    # 2. LNS
     lns_steps = 0
-    while time.time() < deadline and best["commands"]:
+    while time.time() < lns_end and best["commands"]:
         lns_steps += 1
-        cuts = block_starts(best["commands"])
-        if not cuts:
-            break
-        cut = cuts[int(rng.integers(len(cuts)))]
-        prefix = best["commands"][:cut]
-        commands, _, history = plan(init_pos, init_types, tgt, tgt_types,
-                                    seed=int(rng.integers(1 << 30)), prefix=prefix,
-                                    window=float(rng.choice([0.15, 0.3, 0.5, 1.0])),
-                                    noise=float(rng.choice([0.5, 1.0, 2.0])),
-                                    seal_check=bool(rng.random() < 0.5),
-                                    time_limit=max(1.0, deadline - time.time()))
-        commands = commands[:best_prefix(history, n, max_cmds)]
-        if not commands or len(commands) > max_cmds:
-            continue
-        fitness = udp.fitness(to_chromosome(commands))[0]
-        if fitness < best["fitness"]:
-            best = {"fitness": fitness, "commands": commands,
-                    "run": dict(best["run"] or {}, lns_steps=lns_steps)}
-            trace.append((time.time() - start, fitness))
-            log(f"  LNS {lns_steps:4d} (cut {cut}): fitness {fitness:.5f}, {len(commands)} commands")
+        run_seed = int(rng.integers(1 << 30))
+        settings = dict(window=float(rng.choice([0.15, 0.3, 0.5, 1.0])),
+                        noise=float(rng.choice([0.5, 1.0, 2.0])),
+                        seal_check=bool(rng.random() < 0.5),
+                        time_limit=remaining(lns_end))
+        if best["reverse"] is not None:
+            rev_best = best["reverse"]
+            cuts = block_starts(rev_best)
+            if not cuts:
+                break
+            cut = cuts[int(rng.integers(len(cuts)))]
+            rev, sim, history = plan(tgt, tgt_types, init_pos, init_types, seed=run_seed,
+                                     prefix=rev_best[:cut], rank_mode="grow",
+                                     neutral_kicks=0.3, max_kicks=3000, **settings)
+            consider(finish_reverse(rev, sim, history, run_seed), dict(best["run"] or {}, lns_steps=lns_steps),
+                     reverse=rev, label=f"LNS {lns_steps:4d} (reverse, cut {cut})")
+        else:
+            cuts = block_starts(best["commands"])
+            if not cuts:
+                break
+            cut = cuts[int(rng.integers(len(cuts)))]
+            commands, _, history = plan(init_pos, init_types, tgt, tgt_types, seed=run_seed,
+                                        prefix=best["commands"][:cut], **settings)
+            consider(commands[:best_prefix(history, n, max_cmds)], dict(best["run"] or {}, lns_steps=lns_steps),
+                     label=f"LNS {lns_steps:4d} (cut {cut})")
+
+    # 3. Shorten
+    if best["commands"]:
+        left = max(0.1, (deadline - time.time()) / 60)
+        commands = consolidate(init_pos, tgt, best["commands"], count_correct, minutes=left / 2)
+        commands = prune(init_pos, tgt, commands, count_correct, minutes=left / 2)
+        consider(commands, best["run"], reverse=None, label="consolidate + prune")
     best["runs"] = runs
     best["lns_steps"] = lns_steps
     best["trace"] = trace
