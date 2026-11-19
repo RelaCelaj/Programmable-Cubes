@@ -230,6 +230,49 @@ Approximate running time on a 12-core laptop:
 - On Enterprise the last ~40 cubes are blocked; placing them would bring the fitness close to −0.98.
 - Results vary between runs because all methods use randomness.
 
+### Optimization history
+
+How the result improved step by step. Rows marked with a timestamp have their plots and JSON results saved in `solver_algorithms/results_output/<instance>/planning_methods/` (files `planner_<instance>_*_<timestamp>.*`); the other rows come from intermediate experiments during development.
+
+**ISS**
+
+| Step | What changed | Fitness | Correct cubes | Commands |
+|---|---|---:|---:|---:|
+| Baseline | Best of the old methods (genetic algorithm) | −0.1749 | – | – |
+| 1 | Planner, single run: BFS paths, inside-out filling order, pocket check | −0.9822 | 148 / 148 | 818 |
+| 2 | + multi-start (hundreds of runs with different settings) | −0.9837 | 148 / 148 | 749 |
+| 3 | + LNS (re-plan the end of the best plan) | −0.9870 | 148 / 148 | 598 |
+| 4 | 8-minute run, `20261118_024301` | −0.98762 | 148 / 148 | 569 |
+| 5 | further run, `20261118_231831` | −0.98767 | 148 / 148 | 567 |
+
+**JWST**
+
+| Step | What changed | Fitness | Correct cubes | Commands |
+|---|---|---:|---:|---:|
+| Baseline | Best of the old methods (enhanced genetic algorithm) | −0.0424 | – | – |
+| 1 | Planner, forward, single run | −0.84 | ~574 / 643 | ~3,700 |
+| 2 | + ejection chains, digging kicks, enterability check | −0.87 | ~590 / 643 | ~4,100 |
+| 3 | 20-minute forward run with LNS, `20261118_221318` | −0.91256 | 609 / 643 | 4,081 |
+| 4 | Reverse direction + tree-growth order + neutral kicks + bridge: **first complete solution** | −0.95804 | 643 / 643 | 8,809 |
+| 5 | + pruning of excursions | −0.96594 | 643 / 643 | 7,151 |
+| 6 | + consolidation of split moves | −0.96697 | 643 / 643 | 6,934 |
+| 7 | + LNS, `20261118_224014` | −0.96766 | 643 / 643 | 6,789 |
+| 8 | + parallel search on 11 cores, `20261119_001828` | −0.96815 | 643 / 643 | 6,688 |
+| 9 | + shortening inside the parallel workers, `20261119_234448` | −0.96837 | 643 / 643 | 6,641 |
+
+**Enterprise**
+
+| Step | What changed | Fitness | Correct cubes | Commands |
+|---|---|---:|---:|---:|
+| Baseline | Best of the old methods (enhanced genetic algorithm) | −0.0189 | – | – |
+| 1 | Planner, forward, single run (~40 s) | −0.9477 | – | 13,158 |
+| 2 | 20-minute run, multi-start + LNS, `20261118_221559` | −0.94513 | 1,428 / 1,472 | 11,211 |
+| 3 | forward-only settings, `20261118_223840` | −0.94678 | 1,430 / 1,472 | 11,283 |
+| 4 | + parallel search on 11 cores, `20261119_004447` | −0.95011 | 1,434 / 1,472 | 11,416 |
+| 5 | Reverse direction + bridge (as for JWST), `20261119_230931` | −0.95011 | no improvement | – |
+
+Enterprise step 1 was a separate test run with the default settings; it was not saved. The first multi-start run (step 2) tried randomly chosen settings that turned out worse for Enterprise, which is why the per-instance settings in `run_planner.py` now use only the forward direction for Enterprise.
+
 ### Example: Path planning on ISS
 
 All 148 cubes reach their target position (left: target shape, right: result of the planner):
@@ -295,7 +338,7 @@ Programmable-Cubes/
 │   │   ├── iss/        submit_planner_iss.py
 │   │   ├── jwst/       submit_planner_jwst.py
 │   │   └── enterprise/ submit_planner_enterprise.py
-│   └── results_output/               # Plots and JSON results (latest run of each method)
+│   └── results_output/               # Plots and JSON results of every run (timestamped)
 │       └── <instance>/<method>/
 ├── tests/                            # Checks that the results can be trusted
 │   ├── test_fast_simulator.py        #   fast simulator == official simulator
