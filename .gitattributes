@@ -1,0 +1,6 @@
+# Keep text files with LF line endings on every system
+* text=auto eol=lf
+
+# Binary data
+*.npy binary
+*.png binary
