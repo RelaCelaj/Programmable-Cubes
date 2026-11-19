@@ -529,12 +529,16 @@ def _run_task(task):
     if history[-1][1] == n:
         forward = reverse_to_forward(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"])
     else:
+        left = task["deadline"] - time.time()
+        if left < 5:
+            return None, rev
         forward = bridge_reverse_plan(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"],
-                                      seed=seed, time_limit=180.0)
-    if forward and task.get("shorten"):
+                                      seed=seed, time_limit=min(180.0, left))
+    left_minutes = (task["deadline"] - time.time()) / 60
+    if forward and task.get("shorten") and left_minutes > 0.1:
         # Reverse plans carry many detours; shorten them here, in parallel, so they
         # can be compared fairly with the (already shortened) best plan.
-        minutes = task["shorten"]
+        minutes = min(task["shorten"], left_minutes)
         forward = consolidate(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 3)
         forward = prune(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=2 * minutes / 3)
     return forward, rev
@@ -656,6 +660,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         def submit():
             task = make_task(phase_end)
             if task is not None:
+                task["deadline"] = phase_end  # bridge and shortening must also stop in time
                 pending.append((task, pool.apply_async(_run_task, (task,))))
 
         for _ in range(workers):
