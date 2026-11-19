@@ -202,7 +202,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0274 | −0.1749 | **−0.9877** |
+| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9877** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9684** |
 | **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9501** |
 
