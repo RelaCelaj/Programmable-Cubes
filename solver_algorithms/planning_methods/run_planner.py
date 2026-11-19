@@ -32,7 +32,7 @@ CHALLENGE_ID = "spoc-3-programmable-cubes"
 # reverse direction with growth ordering, neutral kicks and a bridge.
 SETTINGS = {
     "ISS": dict(),
-    "JWST": dict(directions=("reverse",),
+    "JWST": dict(directions=("reverse",), shorten_reverse=1.5,
                  fixed_params=dict(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)),
     "Enterprise": dict(directions=("forward",)),
 }

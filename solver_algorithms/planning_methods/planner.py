@@ -505,8 +505,14 @@ _WORKER = {}
 
 
 def _init_worker(init_pos, init_types, tgt, tgt_types, max_cmds):
+    target_type_at = {tuple(int(v) for v in p): int(t) for p, t in zip(tgt, tgt_types)}
+
+    def count_correct(positions):
+        return sum(target_type_at.get(tuple(int(v) for v in p)) == int(t)
+                   for p, t in zip(positions, init_types))
+
     _WORKER.update(init_pos=init_pos, init_types=init_types, tgt=tgt, tgt_types=tgt_types,
-                   max_cmds=max_cmds)
+                   max_cmds=max_cmds, count_correct=count_correct)
 
 
 def _run_task(task):
@@ -524,7 +530,13 @@ def _run_task(task):
         forward = reverse_to_forward(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"])
     else:
         forward = bridge_reverse_plan(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"],
-                                      seed=seed, time_limit=60.0)
+                                      seed=seed, time_limit=180.0)
+    if forward and task.get("shorten"):
+        # Reverse plans carry many detours; shorten them here, in parallel, so they
+        # can be compared fairly with the (already shortened) best plan.
+        minutes = task["shorten"]
+        forward = consolidate(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 3)
+        forward = prune(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=2 * minutes / 3)
     return forward, rev
 
 
@@ -549,7 +561,8 @@ class _InlinePool:
 
 
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
-          multistart_share=0.4, initial=None, fixed_params=None, workers=None, log=print):
+          multistart_share=0.4, initial=None, fixed_params=None, workers=None,
+          shorten_reverse=0.0, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
@@ -614,6 +627,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                       time_limit=max(1.0, phase_end - time.time()))
         params.update(fixed_params or {})
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=None,
+                    shorten=shorten_reverse if direction == "reverse" else 0.0,
                     label=f"run {counts['runs']:4d} ({direction})")
 
     def lns_task(phase_end):
@@ -632,6 +646,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
             return None
         cut = cuts[int(rng.integers(len(cuts)))]
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=base[:cut],
+                    shorten=shorten_reverse if direction == "reverse" else 0.0,
                     label=f"LNS {counts['lns']:4d} ({direction}, cut {cut})")
 
     def run_phase(pool, make_task, phase_end):
