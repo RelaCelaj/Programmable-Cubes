@@ -6,7 +6,7 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9877** | **−0.9682** | **−0.9501** |
+| **Path planning solver** | **−0.9877** | **−0.9684** | **−0.9501** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,434 / 1,472 |
 
 ---
@@ -203,7 +203,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
 | **ISS** | −0.0285 | −0.0274 | −0.1749 | **−0.9877** |
-| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9682** |
+| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9684** |
 | **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9501** |
 
 Details of the path planning solutions:
@@ -211,7 +211,7 @@ Details of the path planning solutions:
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 567 | 6,000 |
-| **JWST** | 643 / 643 | 6,688 | 30,000 |
+| **JWST** | 643 / 643 | 6,641 | 30,000 |
 | **Enterprise** | 1,434 / 1,472 | 11,416 | 100,000 |
 
 Approximate running time on a 12-core laptop:
