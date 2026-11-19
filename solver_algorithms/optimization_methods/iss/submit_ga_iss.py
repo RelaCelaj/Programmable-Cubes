@@ -15,7 +15,6 @@ Key algorithmic improvements include:
 - Inverse-move cleanup for enhanced solution efficiency
 - Adaptive mutation rate adjustment for stagnation prevention
 
-Target Performance: Achieve fitness of -0.991 or superior for championship-level results
 
 Usage:
     python solver_algorithms/optimization_methods/iss/submit_ga_iss.py
@@ -107,7 +106,6 @@ def main():
     print()
     print("Algorithm Configuration:")
     print("  • Optimization Method: Enhanced Genetic Algorithm")
-    print("  • Target Performance: Fitness ≤ -0.991 (championship level)")
     print("  • Key Improvements: Corrected fitness direction, adaptive mechanisms")
     print("  • Output Format: Standardized competition submission")
     print()

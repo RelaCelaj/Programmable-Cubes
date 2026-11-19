@@ -653,14 +653,7 @@ def greedy_heuristic_optimization_jwst():
     move_efficiency = (1 - optimal_moves / max_cmds) * 100 if max_cmds > 0 else 0
     print(f"Move efficiency: {move_efficiency:.1f}% ({optimal_moves}/{max_cmds} moves utilized)")
 
-    # Comparative performance analysis
-    baseline_fitness = 0.100  # Established baseline for JWST problem
-    if baseline_fitness > 0 and best_fitness < baseline_fitness:
-        improvement = ((baseline_fitness - best_fitness) / abs(baseline_fitness)) * 100
-        print(f"Performance improvement over baseline: {improvement:.1f}%")
-    else:
-        performance_gap = best_fitness - baseline_fitness
-        print(f"Performance relative to baseline: {performance_gap:.6f}")
+    print(f"Achieved fitness: {best_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
     # Statistical analysis of convergence
     if len(fitness_history) > 1:
@@ -695,7 +688,6 @@ def greedy_heuristic_optimization_jwst():
             "optimal_moves": int(optimal_moves),
             "chromosome_length": int(len(optimal_chromosome) if optimal_chromosome is not None else 0),
             "move_efficiency_percent": float(move_efficiency),
-            "performance_vs_baseline": float(best_fitness - baseline_fitness),
             "convergence_stability": float(convergence_rate if len(fitness_history) > 1 else 0.0)
         },
         "performance_statistics": {

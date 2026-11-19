@@ -19,7 +19,6 @@ Key algorithmic enhancements include:
 - Adaptive mutation rate mechanisms responding to optimization stagnation
 - Comprehensive experimental data collection and academic visualization
 
-Target Performance: Achieve fitness of -0.991 or superior (championship-level performance)
 
 Usage:
     python solver_algorithms/optimization_methods/enterprise/ga_solver.py
@@ -197,8 +196,6 @@ def save_convergence_plot(fitness_history, best_fitness_evolution, results_path,
                  label='Best Fitness Evolution', marker='o')
 
         # Add target fitness reference line
-        plt.axhline(y=-0.991, color='red', linestyle='--', linewidth=2,
-                    label='Target Fitness (-0.991)')
 
         plt.xlabel('Generation')
         plt.ylabel('Fitness Value')
@@ -215,7 +212,6 @@ def save_convergence_plot(fitness_history, best_fitness_evolution, results_path,
                     label=f'Mean: {np.mean(all_fitness_values):.6f}')
         plt.axvline(np.min(all_fitness_values), color='green', linestyle='--',
                     label=f'Best: {np.min(all_fitness_values):.6f}')
-        plt.axvline(-0.991, color='orange', linestyle=':', label='Target: -0.991')
 
         plt.xlabel('Fitness Value')
         plt.ylabel('Frequency')
@@ -701,7 +697,6 @@ def genetic_algorithm_enterprise():
     print("    Optimization Approach: Advanced Genetic Algorithm")
     print("    Problem Domain: Enterprise Spacecraft Assembly")
     print("    Fitness Direction: Negative values indicate superior solutions")
-    print("    Target Performance: Fitness = -0.991 (championship level)")
     print("    Note: Enterprise configuration has reduced parameters for larger problem")
     print()
 
@@ -855,42 +850,7 @@ def genetic_algorithm_enterprise():
     print(f"    Chromosome length: {len(best_individual.chromosome)}")
     print(f"    Total experiment time: {total_experiment_time:.2f} seconds")
 
-    # Competitive performance assessment
-    target_fitness = -0.991  # Championship target
-    benchmark_fitness = 0.186  # Original baseline performance
-
-    print(f"Competitive Performance Assessment:")
-    print(f"    Championship target: {target_fitness:.6f}")
-    print(f"    Baseline performance: {benchmark_fitness:.6f}")
-    print(f"    Current performance: {final_fitness:.6f}")
-
-    # Performance categorization and status determination
-    if final_fitness <= target_fitness:
-        performance_status = "CHAMPION"
-        print(f"    Status: Championship-level performance achieved")
-        print(f"    Result: Ready for competitive submission")
-    elif final_fitness < -0.8:
-        progress_percentage = (abs(final_fitness) / 0.991) * 100
-        performance_status = "ELITE"
-        print(f"    Status: Elite performance | Progress: {progress_percentage:.1f}% toward target")
-    elif final_fitness < -0.5:
-        progress_percentage = (abs(final_fitness) / 0.991) * 100
-        performance_status = "COMPETITIVE"
-        print(f"    Status: Competitive performance | Progress: {progress_percentage:.1f}% toward target")
-    elif final_fitness < 0:
-        progress_percentage = (abs(final_fitness) / 0.991) * 100
-        performance_status = "IMPROVING"
-        print(f"    Status: Improving performance | Progress: {progress_percentage:.1f}% toward target")
-    else:
-        improvement_over_baseline = benchmark_fitness - final_fitness
-        if improvement_over_baseline > 0:
-            performance_status = "IMPROVED"
-            print(f"    Status: Baseline improvement | Better by {improvement_over_baseline:.6f}")
-        else:
-            performance_status = "EXPERIMENTAL"
-            print(f"    Status: Experimental result | Fitness: {final_fitness:.6f}")
-
-    print(f"    Final Classification: {performance_status}")
+    print(f"  Achieved fitness: {final_fitness:.6f} (0 = initial configuration, -1 = perfect)")
     print()
 
     # Generate comprehensive experimental results data structure
@@ -900,7 +860,6 @@ def genetic_algorithm_enterprise():
             "problem_type": "Enterprise Spacecraft Assembly",
             "timestamp": timestamp,
             "total_experiment_duration_seconds": total_experiment_time,
-            "performance_status": performance_status
         },
         "algorithm_configuration": {
             "population_size": POPULATION_SIZE,
@@ -919,16 +878,11 @@ def genetic_algorithm_enterprise():
         "problem_configuration": {
             "number_of_cubes": num_cubes,
             "maximum_commands": max_cmds,
-            "target_fitness": target_fitness,
-            "baseline_fitness": benchmark_fitness
         },
         "optimization_results": {
             "final_best_fitness": final_fitness,
             "final_moves_count": final_moves,
             "final_chromosome_length": len(best_individual.chromosome),
-            "performance_status": performance_status,
-            "achieved_target": final_fitness <= target_fitness,
-            "improvement_over_baseline": benchmark_fitness - final_fitness
         },
         "convergence_data": {
             "best_fitness_evolution": best_fitness_history,
@@ -976,7 +930,6 @@ def genetic_algorithm_enterprise():
     print()
     print("=" * 80)
     print("Enhanced Genetic Algorithm Optimization Completed")
-    print(f"Performance Classification: {performance_status}")
     print("Comprehensive experimental documentation generated")
     print("=" * 80)
 
@@ -1010,17 +963,6 @@ if __name__ == "__main__":
     print(f"? Moves Used: {best_moves}")
     print(f"?? Chromosome Length: {len(best_chromosome)}")
 
-    # Performance interpretation
-    if best_fitness <= -0.991:
-        print(f"?? STATUS: CHAMPIONSHIP-LEVEL PERFORMANCE ACHIEVED!")
-    elif best_fitness < -0.8:
-        print(f"?? STATUS: ELITE PERFORMANCE ({(abs(best_fitness) / 0.991) * 100:.1f}% of target)")
-    elif best_fitness < -0.5:
-        print(f"?? STATUS: COMPETITIVE PERFORMANCE ({(abs(best_fitness) / 0.991) * 100:.1f}% of target)")
-    elif best_fitness < 0:
-        print(f"?? STATUS: IMPROVING ({(abs(best_fitness) / 0.991) * 100:.1f}% of target)")
-    else:
-        print(f"?? STATUS: EXPERIMENTAL (Fitness: {best_fitness:.6f})")
 
     print("\n" + "=" * 60)
 

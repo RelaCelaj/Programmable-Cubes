@@ -501,38 +501,7 @@ def enhanced_genetic_algorithm_jwst():
     print(f"  • Total experiment time: {total_experiment_time:.2f} seconds")
     print(f"  • Solutions in memory bank: {len(memory_bank.memory)}")
 
-    # Competitive performance assessment
-    target_fitness = -0.299  # Competitive target for JWST
-    benchmark_fitness = 0.1  # Baseline performance reference
-
-    print(f"Competitive Performance Assessment:")
-    print(f"  • Target fitness: {target_fitness:.6f}")
-    print(f"  • Baseline performance: {benchmark_fitness:.6f}")
-    print(f"  • Current performance: {final_fitness:.6f}")
-
-    # Performance categorization
-    if final_fitness <= target_fitness:
-        performance_status = "CHAMPION"
-        print(f"  • Status: Championship-level performance achieved")
-    elif final_fitness < -0.2:
-        performance_status = "EXCEPTIONAL"
-        print(f"  • Status: Exceptional performance")
-    elif final_fitness < -0.1:
-        performance_status = "EXCELLENT"
-        print(f"  • Status: Excellent performance")
-    elif final_fitness < 0:
-        performance_status = "COMPETITIVE"
-        print(f"  • Status: Competitive performance")
-    else:
-        improvement_over_baseline = benchmark_fitness - final_fitness
-        if improvement_over_baseline > 0:
-            performance_status = "IMPROVED"
-            print(f"  • Status: Baseline improvement | Better by {improvement_over_baseline:.6f}")
-        else:
-            performance_status = "EXPERIMENTAL"
-            print(f"  • Status: Experimental result | Fitness: {final_fitness:.6f}")
-
-    print(f"  • Final Classification: {performance_status}")
+    print(f"  Achieved fitness: {final_fitness:.6f} (0 = initial configuration, -1 = perfect)")
 
     # Convergence analysis
     total_improvement = best_fitness_per_generation[0] - final_fitness if best_fitness_per_generation else 0
@@ -567,8 +536,6 @@ def enhanced_genetic_algorithm_jwst():
         "problem_configuration": {
             "number_of_cubes": num_cubes,
             "maximum_commands": max_cmds,
-            "target_fitness": target_fitness,
-            "baseline_fitness": benchmark_fitness
         },
         "optimization_results": {
             "final_best_fitness": final_fitness,
@@ -576,9 +543,6 @@ def enhanced_genetic_algorithm_jwst():
             "final_chromosome_length": final_chromosome_length,
             "total_fitness_improvement": total_improvement,
             "average_improvement_per_generation": improvement_rate,
-            "performance_status": performance_status,
-            "achieved_target": final_fitness <= target_fitness,
-            "improvement_over_baseline": benchmark_fitness - final_fitness,
             "memory_bank_size": len(memory_bank.memory)
         },
         "convergence_data": {
@@ -628,7 +592,6 @@ def enhanced_genetic_algorithm_jwst():
     print()
     print("=" * 80)
     print("Enhanced Genetic Algorithm Optimization Completed")
-    print(f"Performance Classification: {performance_status}")
     print("Comprehensive experimental documentation generated")
     print("=" * 80)
 
