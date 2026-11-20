@@ -83,6 +83,7 @@ ADAPTIVE_MUTATION_FACTOR = 1.5     # Mutation rate amplification factor
 
 # Academic Results and Documentation Configuration
 RESULTS_DIR = "solver_algorithms/results_output/iss/optimization_methods"  # Academic output directory for experimental data
+ESA_BEST_ISS = -0.991  # best ISS result on the ESA Optimize leaderboard (Team HRI), used as reference line
 
 def save_experimental_results(results_data):
     """
@@ -194,8 +195,10 @@ def save_convergence_plot(fitness_history, best_fitness_evolution, results_path,
         # Plot best fitness evolution
         plt.plot(generations, best_fitness_evolution, color='darkblue', linewidth=2, label='Best Fitness Evolution', marker='o')
         
-        # Add target fitness reference line
-        
+        # Reference: best ISS result on the ESA Optimize leaderboard (Team HRI)
+        plt.axhline(y=ESA_BEST_ISS, color='red', linestyle='--', linewidth=2,
+                    label=f'Best ESA leaderboard result ({ESA_BEST_ISS})')
+
         plt.xlabel('Generation')
         plt.ylabel('Fitness Value')
         plt.title('Genetic Algorithm Convergence Analysis')
@@ -209,7 +212,8 @@ def save_convergence_plot(fitness_history, best_fitness_evolution, results_path,
         plt.hist(all_fitness_values, bins=50, alpha=0.7, color='skyblue', edgecolor='black')
         plt.axvline(np.mean(all_fitness_values), color='red', linestyle='--', label=f'Mean: {np.mean(all_fitness_values):.6f}')
         plt.axvline(np.min(all_fitness_values), color='green', linestyle='--', label=f'Best: {np.min(all_fitness_values):.6f}')
-        
+        plt.axvline(ESA_BEST_ISS, color='orange', linestyle=':', label=f'ESA leaderboard best: {ESA_BEST_ISS}')
+
         plt.xlabel('Fitness Value')
         plt.ylabel('Frequency')
         plt.title('Fitness Distribution Analysis')

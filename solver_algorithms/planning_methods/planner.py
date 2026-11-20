@@ -114,7 +114,7 @@ def growth_order(goal_cells, goal_type_at, occupied_types):
 
 def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise=1.0,
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
-         seal_check=True, rank_mode="depth", neutral_kicks=0.0, log=None):
+         seal_check=True, rank_mode="depth", neutral_kicks=0.0, shortest_first=False, log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -253,7 +253,48 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
             free_mask[g] = True
             return False, g
 
+        def place(c, path):
+            """Apply a found path (with the safety check in safe mode). Returns False if refused."""
+            t = int(start_types[c])
+            if safe:
+                ok, g = try_safe_placement(c, path)
+                if not ok:
+                    masks[t][g] = 0  # that goal would seal others: skip it for now
+                    return False
+                commands.extend((c, int(m)) for m in path)
+                correct[c] = is_correct(c)
+                history.append((len(commands), int(correct.sum())))
+            else:
+                move_along(c, path)
+            g = cell_of(c)
+            masks[t][g] = 0
+            free_mask[g] = False
+            if safe:
+                refresh_safety(g)
+            return True
+
         progress = False
+        # shortest_first: fraction of cubes placed with "shortest real path first";
+        # the rest uses the safe inside-out order (0 = off, 1 = always).
+        if shortest_first and correct.sum() < float(shortest_first) * n:
+            # Always move the wrong cube whose real (BFS) path is the shortest right now.
+            while not timed_out() and correct.sum() < float(shortest_first) * n:
+                best = None
+                for c in range(n):
+                    t = int(start_types[c])
+                    if correct[c] or not masks[t].any():
+                        continue
+                    path = sim.path_to(c, masks[t], max_states=max_states)
+                    if path is None:
+                        continue
+                    if best is None or len(path) < len(best[1]) or (len(path) == len(best[1]) and rng.random() < 0.5):
+                        best = (c, path)
+                if best is None:
+                    break
+                if place(*best):
+                    progress = True
+            return progress
+
         for c in sorted((c for c in range(n) if not correct[c]), key=order_key):
             t = int(start_types[c])
             for _ in range(8):
@@ -262,23 +303,9 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
                 path = sim.path_to(c, masks[t], max_states=max_states)
                 if path is None:
                     break
-                if safe:
-                    ok, g = try_safe_placement(c, path)
-                    if not ok:
-                        masks[t][g] = 0  # that goal would seal others: skip it for now
-                        continue
-                    commands.extend((c, int(m)) for m in path)
-                    correct[c] = is_correct(c)
-                    history.append((len(commands), int(correct.sum())))
-                else:
-                    move_along(c, path)
-                g = cell_of(c)
-                masks[t][g] = 0
-                free_mask[g] = False
-                if safe:
-                    refresh_safety(g)
-                progress = True
-                break
+                if place(c, path):
+                    progress = True
+                    break
             if timed_out():
                 break
         return progress
@@ -628,6 +655,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                       rank_mode=str(rng.choice(["depth", "grow"])),
                       neutral_kicks=float(rng.choice([0.0, 0.3])),
                       max_kicks=int(rng.choice([300, 3000])),
+                      shortest_first=bool(rng.random() < 0.5),
                       time_limit=max(1.0, phase_end - time.time()))
         params.update(fixed_params or {})
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=None,
@@ -639,6 +667,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         params = dict(window=float(rng.choice([0.15, 0.3, 0.5, 1.0])),
                       noise=float(rng.choice([0.5, 1.0, 2.0])),
                       seal_check=bool(rng.random() < 0.5),
+                      shortest_first=bool(rng.random() < 0.5),
                       time_limit=max(1.0, phase_end - time.time()))
         if best["reverse"] is not None:
             base, direction = best["reverse"], "reverse"
