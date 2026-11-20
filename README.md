@@ -6,7 +6,7 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9877** | **−0.9684** | **−0.9501** |
+| **Path planning solver** | **−0.9878** | **−0.9684** | **−0.9501** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,434 / 1,472 |
 
 ---
@@ -202,7 +202,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9877** |
+| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9878** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9684** |
 | **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9501** |
 
@@ -210,7 +210,7 @@ Details of the path planning solutions:
 
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
-| **ISS** | 148 / 148 | 567 | 6,000 |
+| **ISS** | 148 / 148 | 559 | 6,000 |
 | **JWST** | 643 / 643 | 6,641 | 30,000 |
 | **Enterprise** | 1,434 / 1,472 | 11,416 | 100,000 |
 
@@ -244,6 +244,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 3 | + LNS (re-plan the end of the best plan) | −0.9870 | 148 / 148 | 598 |
 | 4 | 8-minute run, `20261118_024301` | −0.98762 | 148 / 148 | 569 |
 | 5 | further run, `20261118_231831` | −0.98767 | 148 / 148 | 567 |
+| 6 | + optional "shortest real path first" cube selection, 10-minute parallel run, `20261121_002221` | −0.98784 | 148 / 148 | 559 |
 
 **JWST**
 
@@ -272,6 +273,18 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 5 | Reverse direction + bridge (as for JWST), `20261119_230931` | −0.95011 | no improvement | – |
 
 Enterprise step 1 was a separate test run with the default settings; it was not saved. The first multi-start run (step 2) tried randomly chosen settings that turned out worse for Enterprise, which is why the per-instance settings in `run_planner.py` now use only the forward direction for Enterprise.
+
+### Comparison with the ESA Optimize leaderboard
+
+The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa.int/challenge/spoc-3-programmable-cubes/About), where the competition teams submitted their solutions (snapshot of November 2026; the live pages may show newer entries).
+
+| Instance | Best leaderboard result | 3rd place | **This project** | What would be needed for the top 3 |
+|---|---:|---:|---:|---|
+| **ISS** | −0.991 (Team HRI) | ≈ −0.990 | **−0.9878** | all cubes with ≤ ~460 commands (now 559) |
+| **JWST** | ≤ −0.979 (Team HRI: −0.979) | ≈ −0.975 | **−0.9684** | all cubes with ≤ ~4,000–5,200 commands (now 6,641) |
+| **Enterprise** | −0.985 (M.Neumann) | −0.978 (fcmaes) | **−0.9501** | all 1,472 cubes with ≤ ~15,000 commands (now 1,434 cubes) |
+
+The top teams place every cube on all three instances and use clearly fewer commands. The remaining gap of this project is therefore in the last cubes of Enterprise (which are enclosed deep inside the ship) and in the length of the plans on ISS and JWST.
 
 ### Example: Path planning on ISS
 
