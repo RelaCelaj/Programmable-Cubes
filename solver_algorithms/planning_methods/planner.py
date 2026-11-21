@@ -29,6 +29,7 @@ import numpy as np
 
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
 from solver_algorithms.planning_methods.prune import consolidate, prune
+from solver_algorithms.planning_methods.vacancy_chains import HoleFiller
 
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 POCKET = 5  # an empty cell with this many occupied faces can no longer be entered
@@ -114,7 +115,8 @@ def growth_order(goal_cells, goal_type_at, occupied_types):
 
 def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise=1.0,
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
-         seal_check=True, rank_mode="depth", neutral_kicks=0.0, shortest_first=False, log=None):
+         seal_check=True, rank_mode="depth", neutral_kicks=0.0, shortest_first=False,
+         vacancy_chains=True, log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -437,6 +439,16 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
         place_all(1.0)
         if log:
             log(f"  chains: {int(correct.sum())}/{n} correct, {len(commands)} commands")
+    if vacancy_chains and not correct.all() and not timed_out():
+        # Move holes that are enclosed deep inside the structure to the surface.
+        filler = HoleFiller(sim, start_types, goal_type_at)
+        remaining = None if deadline is None else max(1.0, deadline - time.time())
+        added = filler.fill(time_limit=remaining if remaining is not None else 120)
+        if added:
+            commands.extend(added)
+            correct[:] = [is_correct(c) for c in range(n)]
+            history.append((len(commands), int(correct.sum())))
+            place_all(1.0)
     kicks_used = 0
     while not correct.all() and kicks_used < max_kicks and not timed_out():
         before = int(correct.sum())
