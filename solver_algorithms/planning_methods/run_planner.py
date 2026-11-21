@@ -34,7 +34,7 @@ SETTINGS = {
     "ISS": dict(),
     "JWST": dict(directions=("reverse",), shorten_reverse=1.5,
                  fixed_params=dict(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)),
-    "Enterprise": dict(directions=("forward",)),
+    "Enterprise": dict(directions=("forward",), fixed_params=dict(rare_priority=5.0)),
 }
 
 

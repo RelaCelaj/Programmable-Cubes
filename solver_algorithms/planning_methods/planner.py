@@ -116,7 +116,7 @@ def growth_order(goal_cells, goal_type_at, occupied_types):
 def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise=1.0,
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
          seal_check=True, rank_mode="depth", neutral_kicks=0.0, shortest_first=False,
-         vacancy_chains=True, log=None):
+         vacancy_chains=True, rare_priority=0.0, log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -150,6 +150,14 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
         rank_key = {cell: grow[cell] - 0.1 * enclosure[cell] + noise * rng.random() for cell in goal_cells}
     else:
         rank_key = {cell: -(depth[cell] + enclosure[cell]) + noise * rng.random() for cell in goal_cells}
+    if rare_priority:
+        # Target cells of rare cube types are filled early: if the common cubes enclose them
+        # first, the rare cube can no longer pivot in at the end.
+        counts = np.bincount(goal_types)
+        common = counts.max()
+        for cell in goal_cells:
+            if counts[goal_type_at[cell]] < 0.2 * common:
+                rank_key[cell] -= rare_priority
     ranked = sorted(goal_cells, key=rank_key.get)
     rank = {cell: i for i, cell in enumerate(ranked)}
     types_present = sorted(set(int(t) for t in start_types))
@@ -686,6 +694,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
             params.update(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)
         else:
             base, direction = best["commands"], "forward"
+            params.update({k: v for k, v in (fixed_params or {}).items() if k == "rare_priority"})
         cuts = block_starts(base)
         if not cuts:
             return None
