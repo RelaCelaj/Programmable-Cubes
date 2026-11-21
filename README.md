@@ -6,8 +6,8 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9878** | **−0.9684** | **−0.9501** |
-| Cubes placed correctly | 148 / 148 | 643 / 643 | 1,434 / 1,472 |
+| **Path planning solver** | **−0.9878** | **−0.9684** | **−0.9653** |
+| Cubes placed correctly | 148 / 148 | 643 / 643 | 1,454 / 1,472 |
 
 ---
 
@@ -176,8 +176,9 @@ The path planning solver works the other way round: every cube that is not yet i
 2. **Filling order:** dense target shapes are filled **from the inside out** (target cells that will end up surrounded are filled first); sparse shapes are **grown like a tree** from the parts that are already correct, so no gap is left in the middle of a chain of cubes.
 3. **Safety checks:** a placement is undone if it cuts free target cells off from the outside (flood fill) or turns a nearby hole into a pocket that no cube can pivot into any more (checked with the official move patterns).
 4. **Ejection chains:** a hole that can only be entered from a cell that is already occupied is filled by moving that cube in and refilling the cell it leaves, recursively.
-5. **Kicks and digging:** when the planner is stuck, it tries small helper moves: a correct cube next to a stuck cube steps aside and comes back, or a wrong cube is parked closer to its target. Neutral kicks (that do not lose correct cubes) are sometimes kept to escape plateaus.
-6. **Two directions:** the problem can be solved **forward** (initial → target) or **in reverse** (target → initial, then the move list is played backwards with every move replaced by its inverse, `move ^ 1`). When the reverse plan misses a few cubes, a short forward **bridge** plan connects the two.
+5. **Vacancy chains** ([`vacancy_chains.py`](solver_algorithms/planning_methods/vacancy_chains.py)): a hole enclosed deep inside the structure is moved to the surface like a tile in a sliding puzzle: a correct cube of the same type next to the hole pivots into it (it stays correct) and the hole moves to the cell it left. A BFS over hole positions finds the route; then a wrong cube fills the hole at the surface.
+6. **Kicks and digging:** when the planner is stuck, it tries small helper moves: a correct cube next to a stuck cube steps aside and comes back, or a wrong cube is parked closer to its target. Neutral kicks (that do not lose correct cubes) are sometimes kept to escape plateaus.
+7. **Two directions:** the problem can be solved **forward** (initial → target) or **in reverse** (target → initial, then the move list is played backwards with every move replaced by its inverse, `move ^ 1`). When the reverse plan misses a few cubes, a short forward **bridge** plan connects the two.
 
 **Search and improvement** (`solve` in [`planner.py`](solver_algorithms/planning_methods/planner.py))
 - **Multi-start:** the planner is run many times with different random tie-breaks and settings.
@@ -204,7 +205,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 |---|---:|---:|---:|---:|
 | **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9878** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9684** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9501** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9653** |
 
 Details of the path planning solutions:
 
@@ -212,7 +213,7 @@ Details of the path planning solutions:
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 559 | 6,000 |
 | **JWST** | 643 / 643 | 6,641 | 30,000 |
-| **Enterprise** | 1,434 / 1,472 | 11,416 | 100,000 |
+| **Enterprise** | 1,454 / 1,472 | 13,079 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
@@ -227,7 +228,7 @@ Approximate running time on a 12-core laptop:
 - **Path planning is 5–50× better than the other methods** on every instance. It is the only method that actually rebuilds the spacecraft: all cubes of ISS and JWST end up in the right place.
 - The genetic algorithm is the best of the three baselines; the greedy heuristic is about as good as random search.
 - JWST is the hardest instance for the planner: in the forward direction some wrong cubes get trapped inside the dense target, so it only gets complete in the reverse direction with a bridge.
-- On Enterprise the last ~40 cubes are blocked; placing them would bring the fitness close to −0.98.
+- On Enterprise the last 18 cubes are blocked: 10 of them belong to rare cube types whose holes are surrounded only by cubes of the common type 0, so the vacancy chains cannot move them. Placing all of them would bring the fitness close to −0.98.
 - Results vary between runs because all methods use randomness.
 
 ### Optimization history
@@ -271,6 +272,8 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 3 | forward-only settings, `20261118_223840` | −0.94678 | 1,430 / 1,472 | 11,283 |
 | 4 | + parallel search on 11 cores, `20261119_004447` | −0.95011 | 1,434 / 1,472 | 11,416 |
 | 5 | Reverse direction + bridge (as for JWST), `20261119_230931` | −0.95011 | no improvement | – |
+| 6 | + vacancy chains (holes deep inside the ship are moved to the surface), `20261121_010132` | −0.96447 | 1,453 / 1,472 | 13,061 |
+| 7 | second 30-minute run, `20261121_012847` | −0.96532 | 1,454 / 1,472 | 13,079 |
 
 Enterprise step 1 was a separate test run with the default settings; it was not saved. The first multi-start run (step 2) tried randomly chosen settings that turned out worse for Enterprise, which is why the per-instance settings in `run_planner.py` now use only the forward direction for Enterprise.
 
@@ -282,7 +285,7 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 |---|---:|---:|---:|---|
 | **ISS** | −0.991 (Team HRI) | ≈ −0.990 | **−0.9878** | all cubes with ≤ ~460 commands (now 559) |
 | **JWST** | ≤ −0.979 (Team HRI: −0.979) | ≈ −0.975 | **−0.9684** | all cubes with ≤ ~4,000–5,200 commands (now 6,641) |
-| **Enterprise** | −0.985 (M.Neumann) | −0.978 (fcmaes) | **−0.9501** | all 1,472 cubes with ≤ ~15,000 commands (now 1,434 cubes) |
+| **Enterprise** | −0.985 (M.Neumann) | −0.978 (fcmaes) | **−0.9653** | all 1,472 cubes with ≤ ~15,000 commands (now 1,454 cubes) |
 
 The top teams place every cube on all three instances and use clearly fewer commands. The remaining gap of this project is therefore in the last cubes of Enterprise (which are enclosed deep inside the ship) and in the length of the plans on ISS and JWST.
 
@@ -347,6 +350,7 @@ Programmable-Cubes/
 │   │   ├── fast_cubes.py             #   fast grid simulator (Numba)
 │   │   ├── planner.py                #   BFS planner, chains, kicks, bridge, multi-start, LNS
 │   │   ├── prune.py                  #   removes and merges wasted moves
+│   │   ├── vacancy_chains.py         #   moves enclosed holes to the surface
 │   │   ├── run_planner.py            #   runs a problem, saves results and submission
 │   │   ├── iss/        submit_planner_iss.py
 │   │   ├── jwst/       submit_planner_jwst.py
