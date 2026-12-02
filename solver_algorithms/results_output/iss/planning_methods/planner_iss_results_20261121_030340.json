@@ -1,0 +1,21 @@
+{
+  "problem": "ISS",
+  "algorithm": "path planning (BFS + ejection chains + multi-start + LNS)",
+  "fitness": -0.9878406819517931,
+  "correct_cubes": 148,
+  "num_cubes": 148,
+  "commands": 559,
+  "max_commands": 6000,
+  "runtime_seconds": 1780.1390602588654,
+  "planner_runs": 54,
+  "lns_steps": 11,
+  "best_run": {
+    "direction": "resumed"
+  },
+  "trace": [
+    [
+      0.04648113250732422,
+      -0.9878406819517931
+    ]
+  ]
+}
