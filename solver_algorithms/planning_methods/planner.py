@@ -26,6 +26,7 @@ import time
 from collections import deque
 
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
 from solver_algorithms.planning_methods.prune import consolidate, prune
@@ -116,7 +117,8 @@ def growth_order(goal_cells, goal_type_at, occupied_types):
 def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise=1.0,
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
          seal_check=True, rank_mode="depth", neutral_kicks=0.0, shortest_first=False,
-         vacancy_chains=True, rare_priority=0.0, log=None):
+         vacancy_chains=True, vacancy_routing=False, vacancy_time=20.0, rare_priority=0.0,
+         assignment=False, log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -305,6 +307,46 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
                     progress = True
             return progress
 
+        if assignment:
+            # Assign all wrong cubes to the allowed free targets at once (Hungarian
+            # algorithm), minimising the total real (BFS) path length, then move them,
+            # shortest assigned path first.
+            pairs = []
+            big = 10 ** 6
+            for t in types_present:
+                goals = allowed_by_type[t]
+                cubes_t = [c for c in range(n) if not correct[c] and int(start_types[c]) == t]
+                if not goals or not cubes_t:
+                    continue
+                rows_cubes, cost_rows = [], []
+                for c in cubes_t:
+                    dist = sim.distances_from(c, max_states=max_states)
+                    if dist is None:
+                        continue
+                    row = np.array([dist[g] if dist[g] > 0 else big for g in goals], dtype=np.int64)
+                    rows_cubes.append(c)
+                    cost_rows.append(row)
+                if not rows_cubes:
+                    continue
+                cost = np.vstack(cost_rows)
+                rows, cols = linear_sum_assignment(cost)
+                pairs += [(int(cost[i, j]), rows_cubes[i], goals[j]) for i, j in zip(rows, cols) if cost[i, j] < big]
+            pairs.sort()
+            for _, c, g in pairs:
+                t = int(start_types[c])
+                if correct[c] or not masks[t][g]:
+                    continue
+                single = np.zeros(shape, dtype=np.uint8)
+                single[g] = 1
+                path = sim.path_to(c, single, max_states=max_states)
+                if path is None:  # the structure changed since the assignment
+                    path = sim.path_to(c, masks[t], max_states=max_states)
+                if path is not None and place(c, path):
+                    progress = True
+                if timed_out():
+                    break
+            return progress
+
         for c in sorted((c for c in range(n) if not correct[c]), key=order_key):
             t = int(start_types[c])
             for _ in range(8):
@@ -450,8 +492,8 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
     if vacancy_chains and not correct.all() and not timed_out():
         # Move holes that are enclosed deep inside the structure to the surface.
         filler = HoleFiller(sim, start_types, goal_type_at)
-        remaining = None if deadline is None else max(1.0, deadline - time.time())
-        added = filler.fill(time_limit=remaining if remaining is not None else 120)
+        budget = vacancy_time if deadline is None else max(1.0, min(vacancy_time, deadline - time.time()))
+        added = filler.fill(time_limit=budget, routing=vacancy_routing)
         if added:
             commands.extend(added)
             correct[:] = [is_correct(c) for c in range(n)]
@@ -567,24 +609,26 @@ def _run_task(task):
     w = _WORKER
     n = len(w["init_pos"])
     direction, seed, params, prefix = task["direction"], task["seed"], task["params"], task["prefix"]
+    rev = None
     if direction == "forward":
         commands, _, history = plan(w["init_pos"], w["init_types"], w["tgt"], w["tgt_types"],
                                     seed=seed, prefix=prefix, **params)
-        return commands[:best_prefix(history, n, w["max_cmds"])], None
-    rev, sim, history = plan(w["tgt"], w["tgt_types"], w["init_pos"], w["init_types"],
-                             seed=seed, prefix=prefix, **params)
-    if history[-1][1] == n:
-        forward = reverse_to_forward(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"])
+        forward = commands[:best_prefix(history, n, w["max_cmds"])]
     else:
-        left = task["deadline"] - time.time()
-        if left < 5:
-            return None, rev
-        forward = bridge_reverse_plan(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"],
-                                      seed=seed, time_limit=min(180.0, left))
+        rev, sim, history = plan(w["tgt"], w["tgt_types"], w["init_pos"], w["init_types"],
+                                 seed=seed, prefix=prefix, **params)
+        if history[-1][1] == n:
+            forward = reverse_to_forward(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"])
+        else:
+            left = task["deadline"] - time.time()
+            if left < 5:
+                return None, rev
+            forward = bridge_reverse_plan(rev, sim, w["init_pos"], w["init_types"], w["tgt_types"],
+                                          seed=seed, time_limit=min(180.0, left))
     left_minutes = (task["deadline"] - time.time()) / 60
     if forward and task.get("shorten") and left_minutes > 0.1:
-        # Reverse plans carry many detours; shorten them here, in parallel, so they
-        # can be compared fairly with the (already shortened) best plan.
+        # Shorten here, in parallel, so new plans can be compared fairly with the
+        # (already shortened) best plan. Reverse plans carry many detours.
         minutes = min(task["shorten"], left_minutes)
         forward = consolidate(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 3)
         forward = prune(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=2 * minutes / 3)
@@ -613,7 +657,8 @@ class _InlinePool:
 
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
           multistart_share=0.4, initial=None, fixed_params=None, workers=None,
-          shorten_reverse=0.0, log=print):
+          shorten_reverse=0.0, shorten_forward=0.0, anneal_start=0.0, anneal_end=1.0,
+          restart_after=400, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
@@ -621,6 +666,13 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
        rest with a new random seed; accept shorter / better plans. Plans that
        came from the reverse direction are improved in the reverse direction.
     3. Shorten the best plan (consolidate split moves, prune excursions).
+
+    With anneal_start > 0 the LNS works like simulated annealing: it improves a
+    "current" plan that may be slightly worse than the best one. A worse plan is
+    accepted with probability exp(-delta / T); the temperature T is given in
+    commands (anneal_start -> anneal_end over the LNS phase). After
+    `restart_after` LNS steps without a new best plan, the search returns to
+    the best plan.
 
     Steps 1 and 2 run in parallel on `workers` processes (default: all CPU
     cores but one): as soon as one planner run finishes, its result is
@@ -647,19 +699,41 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                    for p, t in zip(positions, init_types))
 
     best = {"fitness": 0.0, "commands": [], "run": None, "reverse": None}
+    current = best  # the plan the LNS works on (may be worse than best when annealing)
     trace = []
+    fitness_per_command = 0.1 / max_cmds / (1.0 - setup["fitness_offset"])
+    anneal = {"since_best": 0, "accepted_worse": 0}
 
-    def consider(commands, info, reverse=None, label=""):
-        nonlocal best
+    def temperature():
+        """Annealing temperature in fitness units (geometric cooling over the LNS phase)."""
+        span = max(1.0, lns_end - multistart_end)
+        x = min(1.0, max(0.0, (time.time() - multistart_end) / span))
+        commands_t = anneal_start * (anneal_end / anneal_start) ** x
+        return commands_t * fitness_per_command
+
+    def consider(commands, info, reverse=None, label="", lns=False):
+        nonlocal best, current
         if not commands or len(commands) > max_cmds:
             return False
         fitness = udp.fitness(to_chromosome(commands))[0]
-        if fitness >= best["fitness"]:
-            return False
-        best = {"fitness": fitness, "commands": commands, "run": info, "reverse": reverse}
-        trace.append((time.time() - start, fitness))
-        log(f"  {label}: fitness {fitness:.5f}, {len(commands)} commands")
-        return True
+        candidate = {"fitness": fitness, "commands": commands, "run": info, "reverse": reverse}
+        if fitness < best["fitness"]:
+            best = current = candidate
+            anneal["since_best"] = 0
+            trace.append((time.time() - start, fitness))
+            log(f"  {label}: fitness {fitness:.5f}, {len(commands)} commands")
+            return True
+        if lns and anneal_start > 0:
+            anneal["since_best"] += 1
+            delta = fitness - current["fitness"]
+            if delta < 0 or rng.random() < np.exp(-delta / temperature()):
+                if delta >= 0:
+                    anneal["accepted_worse"] += 1
+                current = candidate
+            if anneal["since_best"] >= restart_after:
+                current = best
+                anneal["since_best"] = 0
+        return False
 
     if initial:
         consider(list(initial), {"direction": "resumed"}, label="resumed from saved solution")
@@ -689,19 +763,20 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                       seal_check=bool(rng.random() < 0.5),
                       shortest_first=bool(rng.random() < 0.5),
                       time_limit=max(1.0, phase_end - time.time()))
-        if best["reverse"] is not None:
-            base, direction = best["reverse"], "reverse"
+        if current["reverse"] is not None:
+            base, direction = current["reverse"], "reverse"
             params.update(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)
         else:
-            base, direction = best["commands"], "forward"
-            params.update({k: v for k, v in (fixed_params or {}).items() if k == "rare_priority"})
+            base, direction = current["commands"], "forward"
+            params.update({k: v for k, v in (fixed_params or {}).items()
+                           if k in ("rare_priority", "vacancy_routing", "vacancy_time")})
         cuts = block_starts(base)
         if not cuts:
             return None
         cut = cuts[int(rng.integers(len(cuts)))]
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=base[:cut],
-                    shorten=shorten_reverse if direction == "reverse" else 0.0,
-                    label=f"LNS {counts['lns']:4d} ({direction}, cut {cut})")
+                    shorten=shorten_reverse if direction == "reverse" else shorten_forward,
+                    lns=True, label=f"LNS {counts['lns']:4d} ({direction}, cut {cut})")
 
     def run_phase(pool, make_task, phase_end):
         """Keep `workers` planner runs busy until phase_end; consider every result."""
@@ -725,7 +800,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                 task, result = item
                 forward, rev = result.get()
                 info = dict(direction=task["direction"], seed=task["seed"], **task["params"])
-                consider(forward, info, reverse=rev, label=task["label"])
+                consider(forward, info, reverse=rev, label=task["label"], lns=task.get("lns", False))
                 if time.time() < phase_end:
                     submit()
 
@@ -752,6 +827,8 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         commands = consolidate(init_pos, tgt, best["commands"], count_correct, minutes=left / 2)
         commands = prune(init_pos, tgt, commands, count_correct, minutes=left / 2)
         consider(commands, best["run"], reverse=None, label="consolidate + prune")
+    if anneal_start > 0:
+        log(f"  annealing: {anneal['accepted_worse']} worse plans accepted during the LNS")
     best["runs"] = counts["runs"]
     best["lns_steps"] = counts["lns"]
     best["trace"] = trace

@@ -153,6 +153,39 @@ def shortest_path(grid, goal, stamp, token, sx, sy, sz, max_states, lo, hi):
 
 
 @njit(cache=True)
+def bfs_distances(grid, stamp, token, sx, sy, sz, max_states, lo, hi, dist):
+    """
+    BFS over the positions of one cube (already removed from `grid`): writes into `dist`
+    the number of pivots needed to reach every reachable cell (dist must be -1 elsewhere).
+    """
+    qx = np.empty(max_states, dtype=np.int64)
+    qy = np.empty(max_states, dtype=np.int64)
+    qz = np.empty(max_states, dtype=np.int64)
+    qx[0], qy[0], qz[0] = sx, sy, sz
+    stamp[sx, sy, sz] = token
+    dist[sx, sy, sz] = 0
+    head, tail = 0, 1
+    while head < tail:
+        x, y, z = qx[head], qy[head], qz[head]
+        head += 1
+        for move in range(6):
+            ok, nx, ny, nz = pivot_destination(grid, x, y, z, move)
+            if not ok:
+                continue
+            if nx < lo or ny < lo or nz < lo or nx > hi[0] or ny > hi[1] or nz > hi[2]:
+                continue
+            if stamp[nx, ny, nz] == token:
+                continue
+            stamp[nx, ny, nz] = token
+            dist[nx, ny, nz] = dist[x, y, z] + 1
+            if tail >= max_states:
+                return tail
+            qx[tail], qy[tail], qz[tail] = nx, ny, nz
+            tail += 1
+    return tail
+
+
+@njit(cache=True)
 def can_be_entered(grid, hx, hy, hz):
     """
     True if some cube standing next to the empty cell (hx, hy, hz) could pivot into it
@@ -239,6 +272,17 @@ class FastCubes:
                                     x, y, z, max_states, self.lo, self.hi)
         self.grid[x, y, z] = cube
         return path if found else None
+
+    def distances_from(self, cube, max_states=200000):
+        """Pivot distance from `cube` to every cell it can reach (-1 = unreachable), or None."""
+        if not self.can_leave(cube):
+            return None
+        x, y, z = self.pos[cube]
+        dist = np.full(self.grid.shape, -1, dtype=np.int64)
+        self.grid[x, y, z] = -1
+        bfs_distances(self.grid, self.stamp, self._next_token(), x, y, z, max_states, self.lo, self.hi, dist)
+        self.grid[x, y, z] = cube
+        return dist
 
     def outside_space(self):
         """Token t such that (self.stamp == t) marks empty cells connected to the outside."""
