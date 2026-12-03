@@ -118,7 +118,7 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
          max_states=200000, max_kicks=200, kick_radius=3, time_limit=None, prefix=None,
          seal_check=True, rank_mode="depth", neutral_kicks=0.0, shortest_first=False,
          vacancy_chains=True, vacancy_routing=False, vacancy_time=20.0, rare_priority=0.0,
-         assignment=False, log=None):
+         assignment=False, partner_slack=None, log=None):
     """
     Move the cubes of `start_pos` onto `goal_pos` (matching types).
 
@@ -179,6 +179,39 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
 
     def timed_out():
         return deadline is not None and time.time() > deadline
+
+    # Partner targets (partner_slack is not None): a globally optimal assignment of
+    # the wrong cubes to the free targets of their type (Hungarian algorithm on
+    # straight-line distances). A cube goes to its partner if that costs at most
+    # `partner_slack` moves more than the nearest allowed target. When a cube takes
+    # another target, it swaps partners with that target's cube, so every cube keeps one.
+    partner, owner = {}, {}
+    if partner_slack is not None:
+        taken = {cell_of(c) for c in range(n) if correct[c]}
+        for t in types_present:
+            cubes_t = [c for c in range(n) if not correct[c] and int(start_types[c]) == t]
+            goals_t = [g for g in goal_cells if goal_type_at[g] == t and g not in taken]
+            if not cubes_t or not goals_t:
+                continue
+            a = np.array([sim.pos[c] for c in cubes_t])
+            b = np.array(goals_t)
+            cost = np.abs(a[:, None, :] - b[None, :, :]).sum(axis=2)
+            rows, cols = linear_sum_assignment(cost)
+            for i, j in zip(rows, cols):
+                partner[cubes_t[i]] = goals_t[j]
+                owner[goals_t[j]] = cubes_t[i]
+
+    def take_target(c, g):
+        """Cube c now sits on target g: swap partners with the cube that had g."""
+        if partner_slack is None:
+            return
+        old, other = partner.get(c), owner.get(g)
+        if other is not None and other != c:
+            if old is not None:
+                partner[other], owner[old] = old, other
+            else:
+                partner.pop(other, None)
+        partner[c], owner[g] = g, c
 
     def free_goals():
         taken = {cell_of(c) for c in range(n) if correct[c]}
@@ -355,7 +388,16 @@ def plan(start_pos, start_types, goal_pos, goal_types, seed=0, window=0.3, noise
                 path = sim.path_to(c, masks[t], max_states=max_states)
                 if path is None:
                     break
+                g_star = partner.get(c)
+                if g_star is not None and masks[t][g_star]:
+                    # prefer the partner target if it costs only a few moves more
+                    single = np.zeros(shape, dtype=np.uint8)
+                    single[g_star] = 1
+                    p2 = sim.path_to(c, single, max_states=max_states)
+                    if p2 is not None and len(p2) <= len(path) + partner_slack:
+                        path = p2
                 if place(c, path):
+                    take_target(c, cell_of(c))
                     progress = True
                     break
             if timed_out():
