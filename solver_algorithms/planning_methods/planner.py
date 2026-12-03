@@ -546,6 +546,25 @@ def reverse_to_forward(commands, sim, init_pos, init_types, target_types):
     return [(mapping[k], m ^ 1) for k, m in reversed(commands)]
 
 
+def forward_to_reverse(commands, final_pos, target_pos, init_types, target_types):
+    """
+    Turn a complete forward plan into a reverse plan (target -> initial).
+
+    `final_pos` are the positions of the initial cubes after the forward plan.
+    Every move is undone by its inverse (m ^ 1), so the reversed command list
+    with inverted moves, written with target cube indices, is a valid reverse
+    plan. Used to continue the reverse-direction LNS from a saved solution.
+    """
+    index = {tuple(int(v) for v in p): k for k, p in enumerate(np.asarray(target_pos))}
+    mapping = {}
+    for i, p in enumerate(np.asarray(final_pos)):
+        k = index.get(tuple(int(v) for v in p))
+        if k is None or int(init_types[i]) != int(target_types[k]):
+            return None
+        mapping[i] = k
+    return [(mapping[c], m ^ 1) for c, m in reversed(commands)]
+
+
 def bridge_reverse_plan(rev_commands, rev_sim, init_pos, init_types, tgt_types, seed=0, time_limit=None):
     """
     Make an incomplete reverse plan usable.
@@ -716,7 +735,11 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         if not commands or len(commands) > max_cmds:
             return False
         fitness = udp.fitness(to_chromosome(commands))[0]
-        candidate = {"fitness": fitness, "commands": commands, "run": info, "reverse": reverse}
+        if "forward" not in directions:
+            # Problems solved only in reverse (JWST) are improved in reverse: use the
+            # exact reverse of this (already shortened) plan as the LNS base.
+            reverse = forward_to_reverse(commands, udp.final_cube_positions, tgt, init_types, tgt_types) or reverse
+        candidate ={"fitness": fitness, "commands": commands, "run": info, "reverse": reverse}
         if fitness < best["fitness"]:
             best = current = candidate
             anneal["since_best"] = 0
