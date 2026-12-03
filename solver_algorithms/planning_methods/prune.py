@@ -344,6 +344,238 @@ def retarget(init_pos, frame, commands, types, count_correct, minutes=2.0, max_s
     return commands
 
 
+def retarget_cycles(init_pos, frame, commands, types, count_correct, minutes=2.0, near=8,
+                    max_states=200000, log=None):
+    """
+    Like `retarget`, but for cycles of three cubes of one type: a takes the final
+    cell of b, b the one of c and c the one of a. Pair swaps miss these when no
+    single swap helps. Candidates are built from the `near` cubes whose final cell
+    is closest to where a cube starts its last block, ordered by the estimated
+    saving, and every candidate is verified by a full replay.
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        sim = FastCubes(init_pos, frame_points=frame)
+        last = {}
+        for s, e, c in _blocks(commands):
+            a = sim.positions()[c].copy()
+            for x, m in commands[s:e]:
+                sim.move(x, m)
+            last[c] = (s, e, a, sim.positions()[c].copy())
+        cubes = sorted(last)
+        by_type = {}
+        for c in cubes:
+            by_type.setdefault(int(types[c]), []).append(c)
+        closest = {}  # cube -> cubes whose final cell is closest to its start cell
+        for group in by_type.values():
+            if len(group) < 3:
+                continue
+            starts = np.array([last[c][2] for c in group])
+            finals = np.array([last[c][3] for c in group])
+            dist = np.abs(starts[:, None, :] - finals[None, :, :]).max(axis=2)
+            for i, c in enumerate(group):
+                order = np.argsort(dist[i])[:near + 1]
+                closest[c] = [group[j] for j in order if group[j] != c][:near]
+        length = {c: last[c][1] - last[c][0] for c in cubes}
+        linf = lambda c, d: int(np.abs(last[c][2] - last[d][3]).max())
+        cands = []
+        for a in closest:
+            for b in closest[a]:
+                for c in closest.get(b, []):
+                    if c == a or a not in closest.get(c, []) and linf(c, a) > length[c]:
+                        continue
+                    if not (a < b and a < c):
+                        continue  # each cycle once (rotations)
+                    old = length[a] + length[b] + length[c]
+                    new = linf(a, b) + linf(b, c) + linf(c, a)
+                    if new < old and (a, b, c, old) not in tried:
+                        cands.append((new - old, a, b, c, old))
+        cands.sort()
+        for _, a, b, c, old in cands:
+            if time.time() > deadline:
+                break
+            tried.add((a, b, c, old))
+            goal_of = {a: last[b][3], b: last[c][3], c: last[a][3]}
+            order = sorted((a, b, c), key=lambda x: last[x][0])
+            removed = set()
+            for x in order:
+                removed.update(range(last[x][0], last[x][1]))
+            # rest of the plan, and where each removed block was in it
+            rest, slot = [], {}
+            for i, cmd in enumerate(commands):
+                for x in order:
+                    if i == last[x][0]:
+                        slot[x] = len(rest)
+                if i not in removed:
+                    rest.append(cmd)
+            sim = FastCubes(init_pos, frame_points=frame)
+            pos, new_cmds, ok, total = 0, [], True, 0
+            for x in order:
+                for cmd in rest[pos:slot[x]]:
+                    if not sim.move(*cmd):
+                        ok = False
+                        break
+                    new_cmds.append(cmd)
+                if not ok:
+                    break
+                pos = slot[x]
+                goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+                goal[sim.cell(goal_of[x])] = 1
+                path = sim.path_to(x, goal, max_states=max_states)
+                if path is None:
+                    ok = False
+                    break
+                sim.follow(x, path)
+                new_cmds.extend((x, int(m)) for m in path)
+                total += len(path)
+                if total >= old:
+                    ok = False
+                    break
+            if not ok:
+                continue
+            candidate = new_cmds + rest[pos:]
+            result = replay(init_pos, frame, candidate)
+            if result is not None and count_correct(result) >= need and len(candidate) < len(commands):
+                if log:
+                    log(f"  retarget cycle {a}->{b}->{c}: {old} -> {total} moves; "
+                        f"{len(commands)} -> {len(candidate)} commands")
+                commands = candidate
+                improved = True
+                break
+    return commands
+
+
+def _last_blocks(init_pos, frame, commands):
+    """cube -> (start, end, cell before, cell after) of its last block of moves."""
+    sim = FastCubes(init_pos, frame_points=frame)
+    last = {}
+    for s, e, c in _blocks(commands):
+        a = sim.positions()[c].copy()
+        for x, m in commands[s:e]:
+            sim.move(x, m)
+        last[c] = (s, e, a, sim.positions()[c].copy())
+    return last
+
+
+def _reassign(init_pos, frame, commands, last, goal_of, max_states):
+    """
+    Plan in which every cube x in goal_of does its last block at the same moment
+    as before, but along a shortest path to goal_of[x]. None if a move fails.
+    """
+    order = sorted(goal_of, key=lambda x: last[x][0])
+    removed, starts = set(), {}
+    for x in order:
+        removed.update(range(last[x][0], last[x][1]))
+        starts[last[x][0]] = x
+    rest, slot = [], {}
+    for i, cmd in enumerate(commands):
+        if i in starts:
+            slot[starts[i]] = len(rest)
+        if i not in removed:
+            rest.append(cmd)
+    sim = FastCubes(init_pos, frame_points=frame)
+    pos, new_cmds = 0, []
+    for x in order:
+        for cmd in rest[pos:slot[x]]:
+            if not sim.move(*cmd):
+                return None
+            new_cmds.append(cmd)
+        pos = slot[x]
+        goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+        goal[sim.cell(goal_of[x])] = 1
+        path = sim.path_to(x, goal, max_states=max_states)
+        if path is None:
+            return None
+        sim.follow(x, path)
+        new_cmds.extend((x, int(m)) for m in path)
+    return new_cmds + rest[pos:]
+
+
+def retarget_assignment(init_pos, frame, commands, types, count_correct, minutes=2.0,
+                        max_states=200000, log=None):
+    """
+    Use the globally optimal assignment as a guide for target swaps.
+
+    For the last blocks of all cubes of one type, the Hungarian algorithm finds
+    which cube should end on which of their final cells to minimise the total
+    (L1) distance. The difference to the current assignment splits into cycles
+    (a takes b's cell, b takes c's, ..., back to a). Each cycle is tried as one
+    change, largest estimated saving first, and kept if the replayed plan is
+    legal, keeps every correct cube and is shorter. Long cycles that fail are
+    also tried in pieces (consecutive pairs).
+    """
+    from scipy.optimize import linear_sum_assignment
+
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        last = _last_blocks(init_pos, frame, commands)
+        cycles = []
+        for t in np.unique(types):
+            group = [c for c in sorted(last) if types[c] == t]
+            if len(group) < 2:
+                continue
+            starts = np.array([last[c][2] for c in group])
+            finals = np.array([last[c][3] for c in group])
+            cost = np.abs(starts[:, None, :] - finals[None, :, :]).sum(axis=2)
+            _, cols = linear_sum_assignment(cost)
+            seen = set()
+            for i in range(len(group)):
+                if i in seen or cols[i] == i:
+                    continue
+                cyc, j = [], i
+                while j not in seen:
+                    seen.add(j)
+                    cyc.append(j)
+                    j = cols[j]
+                gain = sum(cost[k, k] - cost[k, cols[k]] for k in cyc)
+                cycles.append((-gain, [(group[k], group[cols[k]]) for k in cyc]))
+        cycles.sort(key=lambda g: g[0])
+        candidates = []
+        for neg_gain, cyc in cycles:
+            candidates.append(cyc)
+            if len(cyc) > 2:  # pieces: swap two neighbours of the cycle
+                for (x, y), (y2, _) in zip(cyc, cyc[1:] + cyc[:1]):
+                    candidates.append([(x, y), (y, x)])
+        for cyc in candidates:
+            if time.time() > deadline:
+                break
+            key = tuple(sorted(cyc)) + (len(commands),)
+            if key in tried:
+                continue
+            tried.add(key)
+            goal_of = {x: last[y][3] for x, y in cyc}
+            old = sum(last[x][1] - last[x][0] for x in goal_of)
+            candidate = _reassign(init_pos, frame, commands, last, goal_of, max_states)
+            if candidate is None or len(candidate) >= len(commands):
+                continue
+            result = replay(init_pos, frame, candidate)
+            if result is not None and count_correct(result) >= need:
+                if log:
+                    log(f"  assignment cycle of {len(cyc)} cubes: {old} -> "
+                        f"{old - (len(commands) - len(candidate))} moves; "
+                        f"{len(commands)} -> {len(candidate)} commands")
+                commands = candidate
+                improved = True
+                break
+    return commands
+
+
 def prune(init_pos, frame, commands, count_correct, minutes=2.0, log=None):
     """Return a shorter plan with at least as many correct cubes as the input plan."""
     deadline = time.time() + minutes * 60
