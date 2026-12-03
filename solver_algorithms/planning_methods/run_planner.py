@@ -35,7 +35,7 @@ CHALLENGE_ID = "spoc-3-programmable-cubes"
 SETTINGS = {
     "ISS": dict(multistart_share=0.02, anneal_start=40.0, anneal_end=1.0,
                 shorten_forward=0.1, shorten_reverse=0.1, lns_reverse_share=0.5),
-    "JWST": dict(directions=("reverse",), shorten_reverse=1.0, shorten_forward=1.0, multistart_share=0.02,
+    "JWST": dict(directions=("reverse",), shorten_reverse=1.5, shorten_forward=1.5, multistart_share=0.02,
                  anneal_start=150.0, anneal_end=5.0, restart_after=100, tail_bias=0.3, lns_reverse_share=0.7,
                  fixed_params=dict(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)),
     "Enterprise": dict(directions=("forward",),

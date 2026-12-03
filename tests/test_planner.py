@@ -20,7 +20,7 @@ from src.programmable_cubes_UDP import ProgrammableCubes, programmable_cubes_UDP
 from solver_algorithms.planning_methods.fast_cubes import FastCubes
 from solver_algorithms.planning_methods.planner import (best_prefix, forward_to_reverse, plan,
                                                         reverse_to_forward, to_chromosome)
-from solver_algorithms.planning_methods.prune import reroute
+from solver_algorithms.planning_methods.prune import reroute, retime
 
 
 def run_iss_plan(seed=3):
@@ -61,7 +61,11 @@ def check_saved_jwst_plan():
     shorter = reroute(init, udp.target_cube_positions, commands)
     new_fitness = udp.fitness(to_chromosome(shorter))[0]
     assert new_fitness <= fitness, "reroute made the plan worse"
-    return len(commands), len(shorter)
+    target_type_at = {tuple(map(int, p)): int(t) for p, t in zip(udp.target_cube_positions, udp.target_cube_types)}
+    count = lambda pos: sum(target_type_at.get(tuple(map(int, p))) == int(t) for p, t in zip(pos, udp.initial_cube_types))
+    retimed = retime(init, udp.target_cube_positions, shorter, count, minutes=0.3)
+    assert udp.fitness(to_chromosome(retimed))[0] <= new_fitness, "retime made the plan worse"
+    return len(commands), len(retimed)
 
 
 def test_saved_jwst_plan():
@@ -72,4 +76,4 @@ if __name__ == "__main__":
     fitness, length = run_iss_plan()
     print(f"ISS single planner run: {length} legal commands, official fitness {fitness:.5f}  OK")
     before, after = check_saved_jwst_plan()
-    print(f"JWST saved plan: reverse round trip OK, reroute {before} -> {after} commands  OK")
+    print(f"JWST saved plan: reverse round trip OK, reroute + retime {before} -> {after} commands  OK")

@@ -165,6 +165,97 @@ def reroute(init_pos, frame, commands, max_states=200000, log=None):
     return result
 
 
+def _blocks(commands):
+    """(start, end, cube) for every run of consecutive moves of one cube."""
+    out, i = [], 0
+    while i < len(commands):
+        j = i
+        while j < len(commands) and commands[j][0] == commands[i][0]:
+            j += 1
+        out.append((i, j, commands[i][0]))
+        i = j
+    return out
+
+
+def retime(init_pos, frame, commands, count_correct, minutes=2.0, min_gain=2,
+           max_times=400, max_states=200000, log=None):
+    """
+    Move a cube's block of moves to another moment of the plan where its path
+    is shorter.
+
+    A cube that moves while the structure around it is in the way may need a
+    long walk around it; a little earlier or later the direct way can be free.
+    For the most wasteful blocks (many more moves than the distance between
+    start and end cell) the plan is replayed without the block, and at every
+    block boundary where the cube still stands on its start cell the shortest
+    path to the same end cell is computed. The shortest candidates are tried,
+    each verified by a full replay (all moves legal, no correct cube lost).
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        sim = FastCubes(init_pos, frame_points=frame)
+        info = []
+        for s, e, c in _blocks(commands):
+            a = sim.positions()[c].copy()
+            for x, m in commands[s:e]:
+                sim.move(x, m)
+            b = sim.positions()[c].copy()
+            waste = (e - s) - int(np.abs(b - a).max())
+            if waste >= min_gain and (c, tuple(a), tuple(b), e - s) not in tried:
+                info.append((waste, s, e, c, a, b))
+        info.sort(key=lambda t: -t[0])
+        for waste, s, e, c, a, b in info:
+            if time.time() > deadline:
+                break
+            tried.add((c, tuple(a), tuple(b), e - s))
+            rest = commands[:s] + commands[e:]
+            # the cube may wait on its start cell only between its other blocks
+            lo = max([i + 1 for i in range(s) if commands[i][0] == c], default=0)
+            hi = min([i for i in range(s, len(rest)) if rest[i][0] == c], default=len(rest))
+            bounds = [t for t in range(lo, hi + 1)
+                      if t == lo or t == hi or rest[t - 1][0] != rest[t][0]]
+            if len(bounds) > max_times:
+                step = len(bounds) / max_times
+                bounds = sorted({bounds[int(k * step)] for k in range(max_times)} | {s})
+            bset = set(bounds)
+            sim = FastCubes(init_pos, frame_points=frame)
+            goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+            goal[sim.cell(b)] = 1
+            options = []
+            for t in range(hi + 1):
+                if time.time() > deadline:
+                    break
+                if t in bset and sim.grid[sim.cell(b)] == -1:
+                    path = sim.path_to(c, goal, max_states=max_states)
+                    if path is not None and len(path) <= (e - s) - min_gain:
+                        options.append((len(path), t, [int(m) for m in path]))
+                if t < len(rest) and not sim.move(*rest[t]) and t < hi:
+                    break  # later moments need the cube to have left its start cell
+            options.sort(key=lambda o: (o[0], abs(o[1] - s)))
+            for length, t, path in options[:5]:
+                if time.time() > deadline:
+                    break
+                candidate = rest[:t] + [(c, m) for m in path] + rest[t:]
+                result = replay(init_pos, frame, candidate)
+                if result is not None and count_correct(result) >= need:
+                    if log:
+                        log(f"  retime cube {c}: block of {e - s} moves -> {length} moves "
+                            f"(moved by {t - s:+d}); {len(commands)} -> {len(candidate)} commands")
+                    commands = candidate
+                    improved = True
+                    break
+            if improved:
+                break  # block positions changed: recompute the list
+    return commands
+
+
 def prune(init_pos, frame, commands, count_correct, minutes=2.0, log=None):
     """Return a shorter plan with at least as many correct cubes as the input plan."""
     deadline = time.time() + minutes * 60
