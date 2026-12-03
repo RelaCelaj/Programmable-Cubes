@@ -1,0 +1,46 @@
+{
+  "problem": "ISS",
+  "algorithm": "path planning (BFS + ejection chains + multi-start + LNS)",
+  "fitness": -0.9901681363903587,
+  "correct_cubes": 148,
+  "num_cubes": 148,
+  "commands": 452,
+  "max_commands": 6000,
+  "runtime_seconds": 1532.1043367385864,
+  "planner_runs": 38,
+  "lns_steps": 1087,
+  "best_run": {
+    "direction": "reverse",
+    "seed": 614257981,
+    "window": 0.5,
+    "noise": 2.0,
+    "seal_check": true,
+    "shortest_first": true,
+    "time_limit": 358.9538495540619,
+    "rank_mode": "grow",
+    "neutral_kicks": 0.3,
+    "max_kicks": 3000
+  },
+  "trace": [
+    [
+      0.09433507919311523,
+      -0.9900376249265139
+    ],
+    [
+      111.7588243484497,
+      -0.9900593768371547
+    ],
+    [
+      254.67618799209595,
+      -0.9900811287477955
+    ],
+    [
+      1173.089644908905,
+      -0.9901463844797179
+    ],
+    [
+      1532.1029748916626,
+      -0.9901681363903587
+    ]
+  ]
+}

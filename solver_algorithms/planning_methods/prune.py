@@ -288,6 +288,8 @@ def retarget(init_pos, frame, commands, types, count_correct, minutes=2.0, max_s
         pairs = []
         cubes = sorted(last)
         for i, a in enumerate(cubes):
+            if time.time() > deadline:
+                break
             sa, ea, pa, fa = last[a]
             for b in cubes[i + 1:]:
                 if types[a] != types[b]:
