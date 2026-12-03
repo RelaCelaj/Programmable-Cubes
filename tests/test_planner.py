@@ -1,6 +1,7 @@
 """
 A single run of the path planner on ISS must produce a legal plan (checked with
-the official simulator) that places almost every cube.
+the official simulator) that places almost every cube. The saved JWST plan is
+used to check the forward/reverse conversion and the block rerouting.
 
 Run from the project root:
     python tests/test_planner.py
@@ -16,7 +17,10 @@ sys.path.insert(0, repo_root)
 os.chdir(repo_root)
 
 from src.programmable_cubes_UDP import ProgrammableCubes, programmable_cubes_UDP
-from solver_algorithms.planning_methods.planner import best_prefix, plan, to_chromosome
+from solver_algorithms.planning_methods.fast_cubes import FastCubes
+from solver_algorithms.planning_methods.planner import (best_prefix, forward_to_reverse, plan,
+                                                        reverse_to_forward, to_chromosome)
+from solver_algorithms.planning_methods.prune import reroute
 
 
 def run_iss_plan(seed=3):
@@ -39,6 +43,33 @@ def test_iss_plan():
     assert fitness < -0.9, f"planner fitness {fitness:.4f} is worse than expected"
 
 
+def check_saved_jwst_plan():
+    """The saved JWST plan survives forward -> reverse -> forward unchanged, and
+    rerouting keeps it legal with the same fitness or better."""
+    from solver_algorithms.planning_methods.run_planner import load_saved_commands
+    udp = programmable_cubes_UDP("JWST")
+    init = np.load(os.path.join(udp.setup["path"], "Initial_Config.npy"))
+    commands = load_saved_commands("final_submissions/planner_jwst_submission.json")
+    fitness = udp.fitness(to_chromosome(commands))[0]
+    rev = forward_to_reverse(commands, udp.final_cube_positions, udp.target_cube_positions,
+                             udp.initial_cube_types, udp.target_cube_types)
+    sim = FastCubes(udp.target_cube_positions, frame_points=init)
+    for cube, move in rev:
+        assert sim.move(cube, move), "reverse plan has an illegal move"
+    back = reverse_to_forward(rev, sim, init, udp.initial_cube_types, udp.target_cube_types)
+    assert back == commands, "forward -> reverse -> forward changed the plan"
+    shorter = reroute(init, udp.target_cube_positions, commands)
+    new_fitness = udp.fitness(to_chromosome(shorter))[0]
+    assert new_fitness <= fitness, "reroute made the plan worse"
+    return len(commands), len(shorter)
+
+
+def test_saved_jwst_plan():
+    check_saved_jwst_plan()
+
+
 if __name__ == "__main__":
     fitness, length = run_iss_plan()
     print(f"ISS single planner run: {length} legal commands, official fitness {fitness:.5f}  OK")
+    before, after = check_saved_jwst_plan()
+    print(f"JWST saved plan: reverse round trip OK, reroute {before} -> {after} commands  OK")

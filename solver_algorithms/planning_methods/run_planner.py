@@ -30,10 +30,13 @@ CHALLENGE_ID = "spoc-3-programmable-cubes"
 # What works best for each problem (found by experiments, see README):
 # ISS and Enterprise are solved best forward; JWST only gets complete in the
 # reverse direction with growth ordering, neutral kicks and a bridge.
+# The LNS works in both directions on ISS and JWST: forward steps re-plan the
+# end of the best plan, reverse steps re-plan its beginning.
 SETTINGS = {
-    "ISS": dict(multistart_share=0.15, anneal_start=40.0, anneal_end=1.0, shorten_forward=0.1),
-    "JWST": dict(directions=("reverse",), shorten_reverse=1.0, multistart_share=0.05,
-                 anneal_start=150.0, anneal_end=5.0, restart_after=100,
+    "ISS": dict(multistart_share=0.02, anneal_start=40.0, anneal_end=1.0,
+                shorten_forward=0.1, shorten_reverse=0.1, lns_reverse_share=0.5),
+    "JWST": dict(directions=("reverse",), shorten_reverse=1.0, shorten_forward=1.0, multistart_share=0.02,
+                 anneal_start=150.0, anneal_end=5.0, restart_after=100, tail_bias=0.3, lns_reverse_share=0.7,
                  fixed_params=dict(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)),
     "Enterprise": dict(directions=("forward",),
                        fixed_params=dict(rare_priority=5.0, vacancy_routing=True, vacancy_time=120.0)),

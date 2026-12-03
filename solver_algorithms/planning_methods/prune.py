@@ -118,6 +118,53 @@ def consolidate(init_pos, frame, commands, count_correct, minutes=2.0, log=None)
     return commands
 
 
+def reroute(init_pos, frame, commands, max_states=200000, log=None):
+    """
+    Replace every block (consecutive moves of one cube) by a shortest path,
+    computed in the state at the time of the block, to the same end cell.
+
+    The cube ends where it ended before and no other cube moved meanwhile, so
+    the rest of the plan stays exactly as legal as it was: no replay needed.
+    Blocks become longer than necessary when earlier commands are removed by
+    pruning, or when a cube was moved by several planner steps in a row.
+    """
+    sim = FastCubes(init_pos, frame_points=frame)
+    result = []
+    i = 0
+    while i < len(commands):
+        c = commands[i][0]
+        j = i
+        while j < len(commands) and commands[j][0] == c:
+            j += 1
+        block = commands[i:j]
+        state = sim.snapshot()
+        start = sim.positions()[c].copy()
+        if not all(sim.move(c, m) for _, m in block):
+            return commands  # the input plan is not legal; leave it alone
+        end = sim.positions()[c].copy()
+        if np.array_equal(start, end):
+            pass  # the block brings the cube back where it was: drop it
+        elif len(block) > 1:
+            sim.restore(state)
+            goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+            goal[sim.cell(end)] = 1
+            path = sim.path_to(c, goal, max_states=max_states)
+            if path is not None and len(path) < len(block):
+                sim.follow(c, path)
+                result.extend((c, int(m)) for m in path)
+            else:
+                sim.restore(state)
+                for _, m in block:
+                    sim.move(c, m)
+                result.extend(block)
+        else:
+            result.extend(block)
+        i = j
+    if log and len(result) < len(commands):
+        log(f"  reroute: {len(commands)} -> {len(result)} commands")
+    return result
+
+
 def prune(init_pos, frame, commands, count_correct, minutes=2.0, log=None):
     """Return a shorter plan with at least as many correct cubes as the input plan."""
     deadline = time.time() + minutes * 60

@@ -29,7 +29,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
-from solver_algorithms.planning_methods.prune import consolidate, prune
+from solver_algorithms.planning_methods.prune import consolidate, prune, reroute
 from solver_algorithms.planning_methods.vacancy_chains import HoleFiller
 
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -649,8 +649,10 @@ def _run_task(task):
         # Shorten here, in parallel, so new plans can be compared fairly with the
         # (already shortened) best plan. Reverse plans carry many detours.
         minutes = min(task["shorten"], left_minutes)
+        forward = reroute(w["init_pos"], w["tgt"], forward)
         forward = consolidate(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 3)
         forward = prune(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=2 * minutes / 3)
+        forward = reroute(w["init_pos"], w["tgt"], forward)
     return forward, rev
 
 
@@ -677,13 +679,13 @@ class _InlinePool:
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
           multistart_share=0.4, initial=None, fixed_params=None, workers=None,
           shorten_reverse=0.0, shorten_forward=0.0, anneal_start=0.0, anneal_end=1.0,
-          restart_after=400, log=print):
+          restart_after=400, tail_bias=0.0, lns_reverse_share=None, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
     2. LNS: repeatedly keep a random prefix of the best plan and re-plan the
-       rest with a new random seed; accept shorter / better plans. Plans that
-       came from the reverse direction are improved in the reverse direction.
+       rest with a new random seed; accept shorter / better plans. Reverse
+       steps do the same with the reverse plan, i.e. re-plan the beginning.
     3. Shorten the best plan (consolidate split moves, prune excursions).
 
     With anneal_start > 0 the LNS works like simulated annealing: it improves a
@@ -691,7 +693,12 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     accepted with probability exp(-delta / T); the temperature T is given in
     commands (anneal_start -> anneal_end over the LNS phase). After
     `restart_after` LNS steps without a new best plan, the search returns to
-    the best plan.
+    the best plan. With tail_bias > 0 that share of the LNS steps re-plans only
+    the last third of the plan (short steps, so many more of them per hour).
+    `lns_reverse_share` is the share of LNS steps done in the reverse direction
+    (default: all of them if the problem is solved only in reverse, else none).
+    A forward step keeps the beginning of the plan and re-plans the end; a
+    reverse step keeps the end and re-plans the beginning.
 
     Steps 1 and 2 run in parallel on `workers` processes (default: all CPU
     cores but one): as soon as one planner run finishes, its result is
@@ -721,6 +728,9 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     current = best  # the plan the LNS works on (may be worse than best when annealing)
     trace = []
     fitness_per_command = 0.1 / max_cmds / (1.0 - setup["fitness_offset"])
+    if lns_reverse_share is None:
+        lns_reverse_share = 0.0 if "forward" in directions else 1.0
+    reverse_share = lns_reverse_share
     anneal = {"since_best": 0, "accepted_worse": 0}
 
     def temperature():
@@ -735,10 +745,9 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         if not commands or len(commands) > max_cmds:
             return False
         fitness = udp.fitness(to_chromosome(commands))[0]
-        if "forward" not in directions:
-            # Problems solved only in reverse (JWST) are improved in reverse: use the
-            # exact reverse of this (already shortened) plan as the LNS base.
-            reverse = forward_to_reverse(commands, udp.final_cube_positions, tgt, init_types, tgt_types) or reverse
+        # The exact reverse of a complete (already shortened) plan is the base of the
+        # reverse LNS steps, which re-plan the *beginning* of the forward plan.
+        reverse = forward_to_reverse(commands, udp.final_cube_positions, tgt, init_types, tgt_types) or reverse
         candidate ={"fitness": fitness, "commands": commands, "run": info, "reverse": reverse}
         if fitness < best["fitness"]:
             best = current = candidate
@@ -786,16 +795,19 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                       seal_check=bool(rng.random() < 0.5),
                       shortest_first=bool(rng.random() < 0.5),
                       time_limit=max(1.0, phase_end - time.time()))
-        if current["reverse"] is not None:
+        if current["reverse"] is not None and rng.random() < reverse_share:
             base, direction = current["reverse"], "reverse"
             params.update(rank_mode="grow", neutral_kicks=0.3, max_kicks=3000)
         else:
             base, direction = current["commands"], "forward"
             params.update({k: v for k, v in (fixed_params or {}).items()
-                           if k in ("rare_priority", "vacancy_routing", "vacancy_time")})
+                           if k in ("rare_priority", "vacancy_routing", "vacancy_time",
+                                    "rank_mode", "neutral_kicks", "max_kicks")})
         cuts = block_starts(base)
         if not cuts:
             return None
+        if rng.random() < tail_bias:  # re-plan only the last third more often (short, fast steps)
+            cuts = cuts[2 * len(cuts) // 3:]
         cut = cuts[int(rng.integers(len(cuts)))]
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=base[:cut],
                     shorten=shorten_reverse if direction == "reverse" else shorten_forward,
@@ -847,8 +859,10 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
     # 3. Shorten
     if best["commands"]:
         left = max(0.1, (deadline - time.time()) / 60)
-        commands = consolidate(init_pos, tgt, best["commands"], count_correct, minutes=left / 2)
+        commands = reroute(init_pos, tgt, best["commands"])
+        commands = consolidate(init_pos, tgt, commands, count_correct, minutes=left / 2)
         commands = prune(init_pos, tgt, commands, count_correct, minutes=left / 2)
+        commands = reroute(init_pos, tgt, commands)
         consider(commands, best["run"], reverse=None, label="consolidate + prune")
     if anneal_start > 0:
         log(f"  annealing: {anneal['accepted_worse']} worse plans accepted during the LNS")
