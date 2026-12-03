@@ -256,6 +256,92 @@ def retime(init_pos, frame, commands, count_correct, minutes=2.0, min_gain=2,
     return commands
 
 
+def retarget(init_pos, frame, commands, types, count_correct, minutes=2.0, max_states=200000, log=None):
+    """
+    Swap the final targets of two cubes of the same type.
+
+    Cubes of one type are interchangeable, so cube a may just as well end where
+    cube b ends and the other way round. For each cube its last block (the moves
+    that bring it to its final cell) is replaced: the cube that moves first goes,
+    at the same moment, along a shortest path to the other cube's final cell, and
+    the other cube later goes to the freed cell. Pairs are tried in the order of
+    the estimated saving (straight-line distances); every candidate plan is
+    verified by a full replay (all moves legal, no correct cube lost).
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        sim = FastCubes(init_pos, frame_points=frame)
+        last = {}  # cube -> (start, end, cell before the block, cell after)
+        for s, e, c in _blocks(commands):
+            a = sim.positions()[c].copy()
+            for x, m in commands[s:e]:
+                sim.move(x, m)
+            last[c] = (s, e, a, sim.positions()[c].copy())
+        pairs = []
+        cubes = sorted(last)
+        for i, a in enumerate(cubes):
+            sa, ea, pa, fa = last[a]
+            for b in cubes[i + 1:]:
+                if types[a] != types[b]:
+                    continue
+                sb, eb, pb, fb = last[b]
+                old = (ea - sa) + (eb - sb)
+                new = int(np.abs(pa - fb).max() + np.abs(pb - fa).max())
+                if new < old and (a, b, old) not in tried:
+                    pairs.append((new - old, a, b, old))
+        pairs.sort()
+        for _, a, b, old in pairs:
+            if time.time() > deadline:
+                break
+            tried.add((a, b, old))
+            if last[a][0] > last[b][0]:
+                a, b = b, a  # a moves first
+            sa, ea, _, fa = last[a]
+            sb, eb, _, fb = last[b]
+            rest = commands[:sa] + commands[ea:sb] + commands[eb:]
+            tb = sb - (ea - sa)  # where b's block was, in `rest`
+            sim = FastCubes(init_pos, frame_points=frame)
+            for x, m in rest[:sa]:
+                sim.move(x, m)
+            goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+            goal[sim.cell(fb)] = 1
+            path_a = sim.path_to(a, goal, max_states=max_states)
+            if path_a is None:
+                continue
+            sim.follow(a, path_a)
+            ok = True
+            for x, m in rest[sa:tb]:
+                if not sim.move(x, m):
+                    ok = False
+                    break
+            if not ok:
+                continue
+            goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+            goal[sim.cell(fa)] = 1
+            path_b = sim.path_to(b, goal, max_states=max_states)
+            if path_b is None or len(path_a) + len(path_b) >= old:
+                continue
+            candidate = (rest[:sa] + [(a, int(m)) for m in path_a] + rest[sa:tb]
+                         + [(b, int(m)) for m in path_b] + rest[tb:])
+            result = replay(init_pos, frame, candidate)
+            if result is not None and count_correct(result) >= need:
+                if log:
+                    log(f"  retarget cubes {a} and {b}: {old} -> {len(path_a) + len(path_b)} moves; "
+                        f"{len(commands)} -> {len(candidate)} commands")
+                commands = candidate
+                improved = True
+                break
+    return commands
+
+
 def prune(init_pos, frame, commands, count_correct, minutes=2.0, log=None):
     """Return a shorter plan with at least as many correct cubes as the input plan."""
     deadline = time.time() + minutes * 60
