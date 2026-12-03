@@ -29,7 +29,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
-from solver_algorithms.planning_methods.prune import consolidate, prune, reroute, retime
+from solver_algorithms.planning_methods.prune import consolidate, prune, reroute, retarget, retime
 from solver_algorithms.planning_methods.vacancy_chains import HoleFiller
 
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -695,7 +695,9 @@ def _run_task(task):
         forward = consolidate(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 4)
         forward = prune(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 3)
         forward = reroute(w["init_pos"], w["tgt"], forward)
-        forward = retime(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=5 * minutes / 12)
+        forward = retarget(w["init_pos"], w["tgt"], forward, w["init_types"], w["count_correct"],
+                           minutes=minutes / 5)
+        forward = retime(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 4)
         forward = reroute(w["init_pos"], w["tgt"], forward)
     return forward, rev
 
@@ -907,7 +909,8 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
         commands = consolidate(init_pos, tgt, commands, count_correct, minutes=left / 4)
         commands = prune(init_pos, tgt, commands, count_correct, minutes=left / 4)
         commands = reroute(init_pos, tgt, commands)
-        commands = retime(init_pos, tgt, commands, count_correct, minutes=left / 2)
+        commands = retarget(init_pos, tgt, commands, init_types, count_correct, minutes=left / 4)
+        commands = retime(init_pos, tgt, commands, count_correct, minutes=left / 4)
         commands = reroute(init_pos, tgt, commands)
         consider(commands, best["run"], reverse=None, label="consolidate + prune")
     if anneal_start > 0:
