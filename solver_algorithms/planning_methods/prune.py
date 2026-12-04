@@ -576,6 +576,394 @@ def retarget_assignment(init_pos, frame, commands, types, count_correct, minutes
     return commands
 
 
+def _best_insertion(init_pos, frame, rest, cube, targets, max_times, max_states, t_min=0):
+    """
+    Scan the plan `rest` (in which `cube` does not move after t_min) and find the
+    moment (>= t_min) and the target of `targets` with the shortest path for `cube`.
+    Returns (length, time, target, path) or None.
+    """
+    sim = FastCubes(init_pos, frame_points=frame)
+    cells = [sim.cell(g) for g in targets]
+    bounds = [t for t in range(t_min, len(rest) + 1)
+              if t == t_min or t == len(rest) or rest[t - 1][0] != rest[t][0]]
+    if len(bounds) > max_times:
+        step = len(bounds) / max_times
+        bounds = sorted({bounds[int(k * step)] for k in range(max_times)})
+    bset = set(bounds)
+    best = None
+    for t in range(len(rest) + 1):
+        if t in bset:
+            dist = sim.distances_from(cube, max_states=max_states)
+            if dist is not None:
+                for g, cell in zip(targets, cells):
+                    d = int(dist[cell])
+                    if d > 0 and (best is None or d < best[0]):
+                        best = (d, t, g)
+        if t < len(rest) and not sim.move(*rest[t]):
+            break  # from here on the plan needs the cube to have moved already
+    if best is None:
+        return None
+    d, t, g = best
+    sim = FastCubes(init_pos, frame_points=frame)
+    for x, m in rest[:t]:
+        sim.move(x, m)
+    goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+    goal[sim.cell(g)] = 1
+    path = sim.path_to(cube, goal, max_states=max_states)
+    return None if path is None else (len(path), t, g, [int(m) for m in path])
+
+
+def _end_cells(init_pos, frame, commands):
+    """Grid cell of the moving cube after each command (None if the plan is illegal)."""
+    sim = FastCubes(init_pos, frame_points=frame)
+    ends = []
+    for c, m in commands:
+        if not sim.move(c, m):
+            return None
+        ends.append(tuple(int(v) for v in sim.pos[c]))
+    return ends
+
+
+def _repair(init_pos, frame, commands, ends, max_states=200000, max_repairs=60):
+    """
+    Replay the plan block by block (a block = consecutive moves of one cube).
+    Every block must bring its cube to the cell ends[last command of the block].
+    A block that has become illegal (because the plan around it was changed) is
+    replaced by a shortest path to the same cell at the same moment.
+    Returns (commands, ends) or None if some block cannot be repaired.
+    """
+    sim = FastCubes(init_pos, frame_points=frame)
+    out, out_ends = [], []
+    repairs = 0
+    i = 0
+    while i < len(commands):
+        c = commands[i][0]
+        j = i
+        while j < len(commands) and commands[j][0] == c:
+            j += 1
+        goal_cell = ends[j - 1]
+        start = tuple(int(v) for v in sim.pos[c])
+        ok = True
+        for k in range(i, j):
+            if not sim.move(c, commands[k][1]):
+                ok = False
+                break
+        if ok and tuple(int(v) for v in sim.pos[c]) == goal_cell:
+            out.extend(commands[i:j])
+            out_ends.extend(ends[i:j])
+        else:
+            repairs += 1
+            if repairs > max_repairs:
+                return None
+            sim.teleport(c, start)
+            if start != goal_cell:
+                goal = np.zeros(sim.grid.shape, dtype=np.uint8)
+                goal[goal_cell] = 1
+                path = sim.path_to(c, goal, max_states=max_states)
+                if path is None:
+                    return None
+                sim.follow(c, path)
+                out.extend((c, int(m)) for m in path)
+                out_ends.extend([goal_cell] * len(path))
+        i = j
+    return out, out_ends
+
+
+def keep_in_place(init_pos, frame, commands, types, count_correct, minutes=2.0, max_times=400,
+                  max_states=200000, log=None):
+    """
+    Remove all moves of a cube c whose start cell is, at the end of the plan,
+    taken by a cube d of the same type (typically a cube that already starts
+    on a correct target cell but is moved anyway). c simply stays where it is
+    and d goes instead to the cell where c would have ended, at the moment with
+    the shortest path. Blocks of other cubes that become illegal because c no
+    longer moves out of the way are repaired with shortest paths (_repair).
+    Kept if the replay is legal, no correct cube is lost and the plan is shorter.
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        ends = _end_cells(init_pos, frame, commands)
+        sim0 = FastCubes(init_pos, frame_points=frame)
+        start_cell = [tuple(int(v) for v in p) for p in sim0.pos]
+        final_cell = {}
+        for (c, _), e in zip(commands, ends):
+            final_cell[c] = e
+        final_at = {}
+        for c in range(len(start_cell)):
+            final_at[final_cell.get(c, start_cell[c])] = c
+        for c in sorted(final_cell):
+            if time.time() > deadline:
+                break
+            key = (c, len(commands))
+            if key in tried or start_cell[c] not in final_at:
+                continue
+            d = final_at[start_cell[c]]
+            if types[d] != types[c]:
+                continue
+            tried.add(key)
+            keep = [i for i, cmd in enumerate(commands) if cmd[0] != c]
+            new_ends = list(ends)
+            options = []
+            if d == c:
+                options.append(([commands[i] for i in keep], [ends[i] for i in keep]))
+            else:
+                target = final_cell[c]
+                last = max(i for i in keep if commands[i][0] == d)
+                first = last
+                while first - 1 >= 0 and commands[first - 1][0] in (d, c):
+                    first -= 1
+                block = [i for i in keep if i >= first and commands[i][0] == d]
+                # (a) d's last block goes to c's goal instead, at the same moment
+                for i in block:
+                    new_ends[i] = target
+                options.append(([commands[i] for i in keep], [new_ends[i] for i in keep]))
+                # (b) d's last block is removed and inserted again at the best moment
+                options.append(("insert", [i for i in keep if i not in set(block)], target))
+            best_rest = None
+            for opt in options:
+                if time.time() > deadline:
+                    break
+                if opt[0] == "insert":
+                    _, idx, target = opt
+                    fixed = _repair(init_pos, frame, [commands[i] for i in idx], [ends[i] for i in idx], max_states)
+                    if fixed is None:
+                        continue
+                    rest, rest_ends = fixed
+                    t_min = max([i + 1 for i, (x, _) in enumerate(rest) if x == d], default=0)
+                    goal_point = np.array(target) + FastCubes(init_pos, frame_points=frame).origin
+                    found = _best_insertion(init_pos, frame, rest, d, [goal_point], max_times, max_states, t_min)
+                    if found is None:
+                        continue
+                    _, t, _, path = found
+                    rest = rest[:t] + [(d, m) for m in path] + rest[t:]
+                    rest_ends = rest_ends[:t] + [target] * len(path) + rest_ends[t:]
+                    fixed = _repair(init_pos, frame, rest, rest_ends, max_states)
+                else:
+                    fixed = _repair(init_pos, frame, opt[0], opt[1], max_states)
+                if fixed is not None and (best_rest is None or len(fixed[0]) < len(best_rest)):
+                    best_rest = fixed[0]
+            if best_rest is None:
+                continue
+            rest = best_rest
+            if len(rest) >= len(commands):
+                continue
+            result = replay(init_pos, frame, rest)
+            if result is not None and count_correct(result) >= need:
+                if log:
+                    log(f"  keep cube {c} in place (cube {d} takes its goal): "
+                        f"{len(commands)} -> {len(rest)} commands")
+                commands = rest
+                improved = True
+                break
+    return commands
+
+
+def _check(init_pos, frame, candidate, need, count_correct):
+    result = replay(init_pos, frame, candidate)
+    return result is not None and count_correct(result) >= need
+
+
+def drop_blocks(init_pos, frame, commands, count_correct, minutes=2.0, max_states=200000, log=None):
+    """
+    Remove one block (consecutive moves of one cube) completely. The cube's
+    next block then starts from where the cube still is, and every block that
+    becomes illegal is replaced by a shortest path to its old end cell
+    (_repair). Longest blocks are tried first; kept if the plan gets shorter.
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        ends = _end_cells(init_pos, frame, commands)
+        blocks = _blocks(commands)
+        last_of = {}
+        for k, (s0, e0, c) in enumerate(blocks):
+            last_of[c] = k
+        # a cube's last block decides where it ends: only earlier blocks are dropped
+        order = sorted((k for k, (s0, e0, c) in enumerate(blocks) if last_of[c] != k),
+                       key=lambda k: blocks[k][0] - blocks[k][1])
+        for k in order:
+            if time.time() > deadline:
+                break
+            s0, e0, c = blocks[k]
+            key = (c, tuple(commands[s0:e0]), ends[e0 - 1])
+            if key in tried:
+                continue
+            tried.add(key)
+            idx = [i for i in range(len(commands)) if not s0 <= i < e0]
+            fixed = _repair(init_pos, frame, [commands[i] for i in idx], [ends[i] for i in idx], max_states)
+            if fixed is None or len(fixed[0]) >= len(commands):
+                continue
+            if _check(init_pos, frame, fixed[0], need, count_correct):
+                if log:
+                    log(f"  drop block of cube {c} ({e0 - s0} moves): {len(commands)} -> {len(fixed[0])} commands")
+                commands = fixed[0]
+                improved = True
+                break
+    return commands
+
+
+def swap_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, max_pairs=20000,
+               max_states=200000, log=None):
+    """
+    Two cubes of the same type exchange the end cells of their last blocks
+    (each block keeps its moment); blocks that become illegal are repaired
+    with shortest paths. Pairs are tried in the order of the estimated gain
+    (L1 distances); kept if the plan gets shorter.
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        ends = _end_cells(init_pos, frame, commands)
+        blocks = _blocks(commands)
+        last = {}
+        for s0, e0, c in blocks:
+            last[c] = (s0, e0)
+        sim = FastCubes(init_pos, frame_points=frame)
+        start_of = {}
+        for i, (c, m) in enumerate(commands):
+            if c in last and i == last[c][0]:
+                start_of[c] = np.array(sim.pos[c])
+            sim.move(c, m)
+        cubes = sorted(last)
+        pairs = []
+        for t in set(int(types[c]) for c in cubes):
+            group = [c for c in cubes if int(types[c]) == t]
+            if len(group) < 2:
+                continue
+            st = np.array([start_of[c] for c in group])
+            en = np.array([ends[last[c][1] - 1] for c in group])
+            cost = np.array([last[c][1] - last[c][0] for c in group])
+            cross = np.abs(st[:, None, :] - en[None, :, :]).sum(axis=2)  # a's start -> b's end
+            gain = cost[:, None] + cost[None, :] - cross - cross.T
+            iu = np.triu_indices(len(group), 1)
+            for a, b_, g in zip(iu[0], iu[1], gain[iu]):
+                if g > 0:
+                    pairs.append((-int(g), group[a], group[b_]))
+        pairs.sort()
+        for _, a, b_ in pairs[:max_pairs]:
+            if time.time() > deadline:
+                break
+            new_ends = list(ends)
+            ea, eb = ends[last[a][1] - 1], ends[last[b_][1] - 1]
+            for i in range(*last[a]):
+                new_ends[i] = eb
+            for i in range(*last[b_]):
+                new_ends[i] = ea
+            fixed = _repair(init_pos, frame, commands, new_ends, max_states)
+            if fixed is None or len(fixed[0]) >= len(commands):
+                continue
+            if _check(init_pos, frame, fixed[0], need, count_correct):
+                if log:
+                    log(f"  swap goals of cubes {a} and {b_}: {len(commands)} -> {len(fixed[0])} commands")
+                commands, ends = fixed
+                last = {}
+                for s0, e0, c in _blocks(commands):
+                    last[c] = (s0, e0)
+                improved = True  # go on with the remaining pairs, then start a new pass
+    return commands
+
+
+def ruin_recreate(init_pos, frame, commands, types, count_correct, minutes=2.0, group=4,
+                  max_times=300, seed=0, max_states=200000, log=None):
+    """
+    Large neighbourhood search on a finished plan ("ruin and recreate").
+
+    A group of cubes of one type, each moving in a single block, with final
+    cells close to each other, is taken out of the plan completely (they stay
+    on their start cells). Then they are put back one by one: every cube may
+    take any of the freed final cells, at any moment of the plan, whichever
+    gives the shortest path. This combines retargeting (which cell) and
+    retiming (when) for several cubes at once. The new plan is verified by a
+    full replay and kept if it is legal, keeps every correct cube and is shorter.
+    """
+    rng = np.random.default_rng(seed)
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    steps = accepted = 0
+    blocks = _blocks(commands)
+    while time.time() < deadline:
+        count = {}
+        for s, e, c in blocks:
+            count[c] = count.get(c, 0) + 1
+        single = {}
+        sim = FastCubes(init_pos, frame_points=frame)
+        for s, e, c in blocks:
+            a = sim.positions()[c].copy()
+            for x, m in commands[s:e]:
+                sim.move(x, m)
+            if count[c] == 1:
+                single[c] = (s, e, a, sim.positions()[c].copy())
+        cubes = list(single)
+        changed = False
+        while time.time() < deadline and not changed:
+            steps += 1
+            a = cubes[int(rng.integers(len(cubes)))]
+            same = [c for c in cubes if types[c] == types[a]]
+            fa = single[a][3]
+            same.sort(key=lambda c: np.abs(single[c][3] - fa).sum() + rng.random())
+            chosen = same[:group]
+            if len(chosen) < 2:
+                continue
+            old = sum(single[c][1] - single[c][0] for c in chosen)
+            removed = set()
+            for c in chosen:
+                removed.update(range(single[c][0], single[c][1]))
+            rest = [cmd for i, cmd in enumerate(commands) if i not in removed]
+            targets = [single[c][3] for c in chosen]
+            order = sorted(chosen, key=lambda c: single[c][0] + rng.integers(-50, 51))
+            total, ok = 0, True
+            for c in order:
+                found = _best_insertion(init_pos, frame, rest, c, targets, max_times, max_states)
+                if found is None:
+                    ok = False
+                    break
+                length, t, g, path = found
+                total += length
+                if total >= old:
+                    ok = False
+                    break
+                rest = rest[:t] + [(c, m) for m in path] + rest[t:]
+                targets = [x for x in targets if not np.array_equal(x, g)]
+            if not ok:
+                continue
+            result = replay(init_pos, frame, rest)
+            if result is not None and count_correct(result) >= need and len(rest) < len(commands):
+                accepted += 1
+                if log:
+                    log(f"  ruin & recreate {len(chosen)} cubes: {old} -> {total} moves; "
+                        f"{len(commands)} -> {len(rest)} commands")
+                commands = rest
+                blocks = _blocks(commands)
+                changed = True
+    if log:
+        log(f"  ruin & recreate: {steps} steps, {accepted} accepted")
+    return commands
+
+
 def prune(init_pos, frame, commands, count_correct, minutes=2.0, log=None):
     """Return a shorter plan with at least as many correct cubes as the input plan."""
     deadline = time.time() + minutes * 60

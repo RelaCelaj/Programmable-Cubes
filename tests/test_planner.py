@@ -20,7 +20,7 @@ from src.programmable_cubes_UDP import ProgrammableCubes, programmable_cubes_UDP
 from solver_algorithms.planning_methods.fast_cubes import FastCubes
 from solver_algorithms.planning_methods.planner import (best_prefix, forward_to_reverse, plan,
                                                         reverse_to_forward, to_chromosome)
-from solver_algorithms.planning_methods.prune import reroute, retarget, retime
+from solver_algorithms.planning_methods.prune import _end_cells, _repair, reroute, retarget, retime, swap_goals
 
 
 def run_iss_plan(seed=3):
@@ -67,7 +67,12 @@ def check_saved_jwst_plan():
     assert udp.fitness(to_chromosome(retimed))[0] <= new_fitness, "retime made the plan worse"
     swapped = retarget(init, udp.target_cube_positions, retimed, udp.initial_cube_types, count, minutes=0.3)
     assert udp.fitness(to_chromosome(swapped))[0] <= udp.fitness(to_chromosome(retimed))[0], "retarget made the plan worse"
-    return len(commands), len(swapped)
+    # an unchanged plan must pass the block repair unchanged
+    ends = _end_cells(init, udp.target_cube_positions, swapped)
+    assert _repair(init, udp.target_cube_positions, swapped, ends)[0] == swapped, "repair changed a legal plan"
+    goals = swap_goals(init, udp.target_cube_positions, swapped, udp.initial_cube_types, count, minutes=0.3)
+    assert udp.fitness(to_chromosome(goals))[0] <= udp.fitness(to_chromosome(swapped))[0], "swap_goals made the plan worse"
+    return len(commands), len(goals)
 
 
 def test_saved_jwst_plan():
@@ -78,4 +83,4 @@ if __name__ == "__main__":
     fitness, length = run_iss_plan()
     print(f"ISS single planner run: {length} legal commands, official fitness {fitness:.5f}  OK")
     before, after = check_saved_jwst_plan()
-    print(f"JWST saved plan: reverse round trip OK, reroute + retime + retarget {before} -> {after} commands  OK")
+    print(f"JWST saved plan: reverse round trip OK, reroute + retime + retarget + swap_goals {before} -> {after} commands  OK")
