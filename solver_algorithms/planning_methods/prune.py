@@ -576,7 +576,7 @@ def retarget_assignment(init_pos, frame, commands, types, count_correct, minutes
     return commands
 
 
-def _best_insertion(init_pos, frame, rest, cube, targets, max_times, max_states, t_min=0):
+def _best_insertion(init_pos, frame, rest, cube, targets, max_times, max_states, t_min=0, t_max=None):
     """
     Scan the plan `rest` (in which `cube` does not move after t_min) and find the
     moment (>= t_min) and the target of `targets` with the shortest path for `cube`.
@@ -584,14 +584,15 @@ def _best_insertion(init_pos, frame, rest, cube, targets, max_times, max_states,
     """
     sim = FastCubes(init_pos, frame_points=frame)
     cells = [sim.cell(g) for g in targets]
-    bounds = [t for t in range(t_min, len(rest) + 1)
-              if t == t_min or t == len(rest) or rest[t - 1][0] != rest[t][0]]
+    t_max = len(rest) if t_max is None else min(t_max, len(rest))
+    bounds = [t for t in range(t_min, t_max + 1)
+              if t == t_min or t == t_max or rest[t - 1][0] != rest[t][0]]
     if len(bounds) > max_times:
         step = len(bounds) / max_times
         bounds = sorted({bounds[int(k * step)] for k in range(max_times)})
     bset = set(bounds)
     best = None
-    for t in range(len(rest) + 1):
+    for t in range(t_max + 1):
         if t in bset:
             dist = sim.distances_from(cube, max_states=max_states)
             if dist is not None:
@@ -954,6 +955,72 @@ def cycle_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, ne
                 for s0, e0, x in _blocks(commands):
                     last[x] = (s0, e0)
                 improved = True
+    return commands
+
+
+def reinsert_blocks(init_pos, frame, commands, count_correct, minutes=2.0, max_times=300,
+                    max_states=200000, log=None):
+    """
+    Take one block out of the plan and put it back at the moment (between the
+    cube's previous and next block) where its shortest path is shortest;
+    blocks that become illegal are repaired. Blocks that are much longer than
+    the L1 distance they cover are tried first.
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    origin = FastCubes(init_pos, frame_points=frame).origin
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        ends = _end_cells(init_pos, frame, commands)
+        blocks = _blocks(commands)
+        sim = FastCubes(init_pos, frame_points=frame)
+        cand = []
+        for s0, e0, c in blocks:
+            st = np.array(sim.pos[c])
+            for i in range(s0, e0):
+                sim.move(*commands[i])
+            waste = (e0 - s0) - int(np.abs(np.array(ends[e0 - 1]) - st).sum())
+            if waste > 0:
+                cand.append((-waste, s0, e0, c))
+        cand.sort()
+        for _, s0, e0, c in cand:
+            if time.time() > deadline:
+                break
+            key = (c, ends[e0 - 1], tuple(commands[s0:e0]))
+            if key in tried:
+                continue
+            tried.add(key)
+            idx = [i for i in range(len(commands)) if not s0 <= i < e0]
+            fixed = _repair(init_pos, frame, [commands[i] for i in idx], [ends[i] for i in idx], max_states)
+            if fixed is None:
+                continue
+            rest, rest_ends = fixed
+            mine = [i for i, (x, _) in enumerate(rest) if x == c]
+            # previous / next block of the same cube in the repaired plan
+            n_before = sum(1 for i in range(s0) if commands[i][0] == c)
+            t_min = mine[n_before - 1] + 1 if n_before > 0 else 0
+            t_max = mine[n_before] if n_before < len(mine) else len(rest)
+            found = _best_insertion(init_pos, frame, rest, c, [np.array(ends[e0 - 1]) + origin],
+                                    max_times, max_states, t_min, t_max)
+            if found is None:
+                continue
+            _, t, _, path = found
+            cand_cmds = rest[:t] + [(c, m) for m in path] + rest[t:]
+            cand_ends = rest_ends[:t] + [ends[e0 - 1]] * len(path) + rest_ends[t:]
+            fixed = _repair(init_pos, frame, cand_cmds, cand_ends, max_states)
+            if fixed is None or len(fixed[0]) >= len(commands):
+                continue
+            if _check(init_pos, frame, fixed[0], need, count_correct):
+                if log:
+                    log(f"  reinsert block of cube {c} ({e0 - s0} moves): {len(commands)} -> {len(fixed[0])} commands")
+                commands = fixed[0]
+                improved = True
+                break
     return commands
 
 
