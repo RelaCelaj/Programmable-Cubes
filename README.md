@@ -6,7 +6,7 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9903** | **−0.9758** | **−0.9812** |
+| **Path planning solver** | **−0.9903** | **−0.9758** | **−0.9816** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,468 / 1,472 |
 | Place on the live ESA leaderboard (December 2026) | 3rd | 4th | 3rd |
 
@@ -217,15 +217,15 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 |---|---:|---:|---:|---:|
 | **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9903** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9758** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9812** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9816** |
 
 Details of the path planning solutions:
 
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 448 | 6,000 |
-| **JWST** | 643 / 643 | 5,082 | 30,000 |
-| **Enterprise** | 1,468 / 1,472 | 10,603 | 100,000 |
+| **JWST** | 643 / 643 | 5,075 | 30,000 |
+| **Enterprise** | 1,468 / 1,472 | 10,351 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
@@ -285,6 +285,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 12 | + LNS in both directions, `20261203_221244` | −0.97135 | 643 / 643 | 6,015 |
 | 13 | + retargeting, two rounds | −0.97540 | 643 / 643 | 5,164 |
 | 14 | + repeated retargeting / retiming / pruning rounds | −0.97579 | 643 / 643 | 5,082 |
+| 15 | 60-minute LNS run with retargeting in the shortening step, `20261204_020223` | −0.97583 | 643 / 643 | 5,075 |
 
 **Enterprise**
 
@@ -303,7 +304,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 10 | + crater endgame (dig, let the right cube in, refill) | −0.97615 | 1,468 / 1,472 | 14,118 |
 | 11 | + shortening of the crater moves | −0.97703 | 1,468 / 1,472 | 13,511 |
 | 12 | + retargeting, two rounds | −0.98075 | 1,468 / 1,472 | 10,922 |
-| 13 | + repeated retargeting / retiming / pruning rounds | −0.98121 | 1,468 / 1,472 | 10,603 |
+| 13 | + repeated retargeting / retiming / pruning rounds (four rounds) | −0.98158 | 1,468 / 1,472 | 10,351 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
@@ -316,8 +317,8 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 | Instance | 1st | 2nd | 3rd | 4th | **This project** | Would rank |
 |---|---:|---:|---:|---:|---:|---|
 | **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99026** | **3rd** (2nd needs ≤ 446 commands) |
-| **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.97579** | **4th** (3rd needs ≤ ~4,500 commands) |
-| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98121** | **3rd** (2nd needs all 1,472 cubes) |
+| **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.97583** | **4th** (3rd needs ≤ ~4,500 commands) |
+| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98158** | **3rd** (2nd needs all 1,472 cubes) |
 
 The ranks only count once the files in `final_submissions/` are submitted on the site.
 
