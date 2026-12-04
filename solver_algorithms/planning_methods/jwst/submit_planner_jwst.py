@@ -2,7 +2,7 @@
 Path planning solver for the JWST problem.
 
 Usage (from the project root):
-    python solver_algorithms/planning_methods/jwst/submit_planner_jwst.py [minutes]
+    python solver_algorithms/planning_methods/jwst/submit_planner_jwst.py [minutes] [seed]
 """
 import os
 import sys
@@ -14,4 +14,5 @@ from solver_algorithms.planning_methods.run_planner import run
 
 if __name__ == "__main__":
     minutes = float(sys.argv[1]) if len(sys.argv) > 1 else 20.0
-    run("JWST", minutes)
+    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # another seed explores other LNS steps
+    run("JWST", minutes, seed)

@@ -2,7 +2,7 @@
 Path planning solver for the ISS problem.
 
 Usage (from the project root):
-    python solver_algorithms/planning_methods/iss/submit_planner_iss.py [minutes]
+    python solver_algorithms/planning_methods/iss/submit_planner_iss.py [minutes] [seed]
 """
 import os
 import sys
@@ -14,4 +14,5 @@ from solver_algorithms.planning_methods.run_planner import run
 
 if __name__ == "__main__":
     minutes = float(sys.argv[1]) if len(sys.argv) > 1 else 5.0
-    run("ISS", minutes)
+    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # another seed explores other LNS steps
+    run("ISS", minutes, seed)

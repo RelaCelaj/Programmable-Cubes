@@ -149,4 +149,5 @@ def run(problem, minutes, seed=0):
 if __name__ == "__main__":
     problem = sys.argv[1] if len(sys.argv) > 1 else "ISS"
     minutes = float(sys.argv[2]) if len(sys.argv) > 2 else 5.0
-    run(problem, minutes)
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+    run(problem, minutes, seed)
