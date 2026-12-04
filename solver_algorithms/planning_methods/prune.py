@@ -817,7 +817,7 @@ def drop_blocks(init_pos, frame, commands, count_correct, minutes=2.0, max_state
 
 
 def swap_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, max_pairs=20000,
-               max_states=200000, log=None):
+               max_states=200000, min_est=1, log=None):
     """
     Two cubes of the same type exchange the end cells of their last blocks
     (each block keeps its moment); blocks that become illegal are repaired
@@ -857,7 +857,7 @@ def swap_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, max
             gain = cost[:, None] + cost[None, :] - cross - cross.T
             iu = np.triu_indices(len(group), 1)
             for a, b_, g in zip(iu[0], iu[1], gain[iu]):
-                if g > 0:
+                if g >= min_est:
                     pairs.append((-int(g), group[a], group[b_]))
         pairs.sort()
         for _, a, b_ in pairs[:max_pairs]:
@@ -880,6 +880,76 @@ def swap_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, max
                 for s0, e0, c in _blocks(commands):
                     last[c] = (s0, e0)
                 improved = True  # go on with the remaining pairs, then start a new pass
+    return commands
+
+
+def cycle_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, near=10,
+                max_cycles=20000, max_states=200000, min_est=1, log=None):
+    """
+    Like swap_goals, but three cubes of one type pass the end cells of their
+    last blocks around in a cycle (a takes b's cell, b takes c's, c takes a's).
+    Candidates: b among the `near` cells closest to a's start, c among those
+    closest to b's start, ordered by the estimated gain.
+    """
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        ends = _end_cells(init_pos, frame, commands)
+        last = {}
+        for s0, e0, c in _blocks(commands):
+            last[c] = (s0, e0)
+        sim = FastCubes(init_pos, frame_points=frame)
+        start_of = {}
+        for i, (c, m) in enumerate(commands):
+            if i == last[c][0]:
+                start_of[c] = np.array(sim.pos[c])
+            sim.move(c, m)
+        cycles = []
+        for t in set(int(types[c]) for c in last):
+            group = [c for c in sorted(last) if int(types[c]) == t]
+            if len(group) < 3:
+                continue
+            st = np.array([start_of[c] for c in group])
+            en = np.array([ends[last[c][1] - 1] for c in group])
+            cost = np.array([last[c][1] - last[c][0] for c in group])
+            cross = np.abs(st[:, None, :] - en[None, :, :]).sum(axis=2)
+            close = np.argsort(cross, axis=1)[:, :near + 1]
+            for a in range(len(group)):
+                for b_ in close[a]:
+                    if b_ == a:
+                        continue
+                    for c in close[b_]:
+                        if c == a or c == b_ or not (a < b_ and a < c):
+                            continue
+                        g = cost[a] + cost[b_] + cost[c] - cross[a, b_] - cross[b_, c] - cross[c, a]
+                        if g >= min_est:
+                            cycles.append((-int(g), group[a], group[b_], group[c]))
+        cycles.sort()
+        for _, a, b_, c in cycles[:max_cycles]:
+            if time.time() > deadline:
+                break
+            new_ends = list(ends)
+            ea, eb, ec = (ends[last[x][1] - 1] for x in (a, b_, c))
+            for x, e in ((a, eb), (b_, ec), (c, ea)):
+                for i in range(*last[x]):
+                    new_ends[i] = e
+            fixed = _repair(init_pos, frame, commands, new_ends, max_states)
+            if fixed is None or len(fixed[0]) >= len(commands):
+                continue
+            if _check(init_pos, frame, fixed[0], need, count_correct):
+                if log:
+                    log(f"  cycle goals of cubes {a}, {b_}, {c}: {len(commands)} -> {len(fixed[0])} commands")
+                commands, ends = fixed
+                last = {}
+                for s0, e0, x in _blocks(commands):
+                    last[x] = (s0, e0)
+                improved = True
     return commands
 
 
