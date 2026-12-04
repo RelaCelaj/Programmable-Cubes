@@ -863,6 +863,8 @@ def swap_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, max
         for _, a, b_ in pairs[:max_pairs]:
             if time.time() > deadline:
                 break
+            if a not in last or b_ not in last:
+                continue  # after an earlier repair this cube does not move any more
             new_ends = list(ends)
             ea, eb = ends[last[a][1] - 1], ends[last[b_][1] - 1]
             for i in range(*last[a]):
@@ -934,6 +936,8 @@ def cycle_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, ne
         for _, a, b_, c in cycles[:max_cycles]:
             if time.time() > deadline:
                 break
+            if a not in last or b_ not in last or c not in last:
+                continue
             new_ends = list(ends)
             ea, eb, ec = (ends[last[x][1] - 1] for x in (a, b_, c))
             for x, e in ((a, eb), (b_, ec), (c, ea)):
