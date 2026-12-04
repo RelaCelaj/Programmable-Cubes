@@ -6,9 +6,9 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9903** | **−0.9758** | **−0.9816** |
+| **Path planning solver** | **−0.9904** | **−0.9804** | **−0.9835** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,468 / 1,472 |
-| Place on the live ESA leaderboard (December 2026) | 3rd | 4th | 3rd |
+| Place on the live ESA leaderboard (December 2026) | 2nd | 3rd | 3rd |
 
 ---
 
@@ -196,6 +196,13 @@ The path planning solver works the other way round: every cube that is not yet i
 - **Retiming:** some cubes walked 80+ moves to travel 8 cells because the structure was in their way at that moment. Their block is moved to an earlier or later moment of the plan where the path is short.
 - **Retargeting:** cubes of one type are interchangeable, so two cubes may swap their final cells: each goes along a shortest path to the other one's cell at the same moment. Also tried for cycles of three cubes and for the cycles suggested by the globally optimal (Hungarian) assignment. This was the biggest single improvement: the analysis showed that the cubes travelled about twice the distance of the optimal assignment.
 
+- **Block repair** (`_repair`): the methods above fail as soon as one later block of another cube becomes illegal. The repair replays the changed plan block by block; every block that no longer works is replaced by a shortest path to the same end cell at the same moment, and the change is kept only if the whole plan becomes shorter. With the repair, three operations became very effective:
+  - **Goal swaps and 3-cycles** (`swap_goals`, `cycle_goals`): two or three cubes of one type exchange the end cells of their last blocks; candidates are ordered by the estimated gain (L1 distances).
+  - **Dropping blocks** (`drop_blocks`): an earlier block of a cube (for example a detour to a parking cell) is removed, and the cube's next block starts from where it still stands.
+  - **Keeping cubes in place** (`keep_in_place`): on JWST 36 cubes started on a correct target cell but were moved away anyway (658 moves). Such a cube now stays, and the cube that would have taken its cell goes to the cell where it would have ended.
+
+  This cut JWST from 5,075 to about 4,100 commands, Enterprise from 10,351 to about 9,000, and ISS from 448 to 443.
+
 **Endgame for the last cubes** ([`endgame.py`](solver_algorithms/planning_methods/endgame.py)). On Enterprise the last cubes belong in holes one layer under the surface. A cube can pivot into a pit in a flat surface, but not into a shaft two cells deep, so removing only the cube above the hole is not enough. The endgame digs a small **crater** (the cubes above the hole are parked outside), lets the right cube in, and refills the crater with the planner (or with a backtracking search over the filling order). One correct cube is worth about 600 commands on Enterprise, so the extra moves pay off. This placed 10 of the 14 missing cubes.
 
 Settings that work best per instance (found by experiments, set in [`run_planner.py`](solver_algorithms/planning_methods/run_planner.py)):
@@ -215,17 +222,17 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9903** |
-| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9758** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9816** |
+| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9904** |
+| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9804** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9835** |
 
 Details of the path planning solutions:
 
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
-| **ISS** | 148 / 148 | 448 | 6,000 |
-| **JWST** | 643 / 643 | 5,075 | 30,000 |
-| **Enterprise** | 1,468 / 1,472 | 10,351 | 100,000 |
+| **ISS** | 148 / 148 | 443 | 6,000 |
+| **JWST** | 643 / 643 | 4,115 | 30,000 |
+| **Enterprise** | 1,468 / 1,472 | 9,034 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
@@ -241,7 +248,7 @@ Approximate running time on a 12-core laptop:
 - The genetic algorithm is the best of the three baselines; the greedy heuristic is about as good as random search.
 - JWST is the hardest instance for the planner: in the forward direction some wrong cubes get trapped inside the dense target, so it only gets complete in the reverse direction with a bridge.
 - On Enterprise the last cubes are blocked. Holes of rare cube types get sealed when the common type-0 cubes around them are placed first; filling rare-type cells early and routing cubes through the ship sliding-puzzle style reduced the missing cubes from 38 to 14, and the crater endgame to 4. The last 4 holes lie next to small concavities of the ship: the crater can be refilled, but one neighbouring cell always stays open.
-- The biggest remaining lever is the assignment of cubes to targets: on JWST the cubes still travel about 3,800 cells (L1) where the optimal assignment would need about 2,100. Swapping targets inside a fixed plan only gets part of this; the large cycles of the optimal assignment break when the paths are re-planned at the same moments.
+- The biggest lever was the assignment of cubes to targets: on JWST the cubes travelled about 3,800 cells (L1) where the optimal assignment would need about 2,100. Swapping targets inside a fixed plan only worked for a few pairs until the block repair was added: a swap almost always breaks some later block of another cube, and repairing those blocks with shortest paths made most swaps possible.
 - Results vary between runs because all methods use randomness.
 
 ### Optimization history
@@ -265,6 +272,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 10 | + retargeting (swap the final cells of two cubes) | −0.99004 | 148 / 148 | 458 |
 | 11 | + LNS in both directions with retargeting in the shortening step, `20261203_234748` | −0.99017 | 148 / 148 | 452 |
 | 12 | further run, `20261204_003154` | −0.99026 | 148 / 148 | 448 |
+| 13 | + goal swaps and 3-cycles with block repair | −0.99036 | 148 / 148 | 443 |
 
 **JWST**
 
@@ -286,6 +294,11 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 13 | + retargeting, two rounds | −0.97540 | 643 / 643 | 5,164 |
 | 14 | + repeated retargeting / retiming / pruning rounds | −0.97579 | 643 / 643 | 5,082 |
 | 15 | 60-minute LNS run with retargeting in the shortening step, `20261204_020223` | −0.97583 | 643 / 643 | 5,075 |
+| 16 | + ruin and recreate, keeping cubes in place | −0.97590 | 643 / 643 | 5,059 |
+| 17 | + block repair: keep_in_place, goal swaps | −0.97677 | 643 / 643 | 4,878 |
+| 18 | + dropping blocks, repeated rounds (goal swaps, retiming, dropping, rerouting) | −0.97873 | 643 / 643 | 4,466 |
+| 19 | further rounds | −0.97981 | 643 / 643 | 4,238 |
+| 20 | + 3-cycles of goals | −0.98040 | 643 / 643 | 4,115 |
 
 **Enterprise**
 
@@ -305,6 +318,8 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 11 | + shortening of the crater moves | −0.97703 | 1,468 / 1,472 | 13,511 |
 | 12 | + retargeting, two rounds | −0.98075 | 1,468 / 1,472 | 10,922 |
 | 13 | + repeated retargeting / retiming / pruning rounds (four rounds) | −0.98158 | 1,468 / 1,472 | 10,351 |
+| 14 | + block repair: goal swaps, dropping blocks, 3-cycles (two rounds) | −0.98278 | 1,468 / 1,472 | 9,515 |
+| 15 | third round | −0.98347 | 1,468 / 1,472 | 9,034 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
@@ -316,9 +331,9 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 
 | Instance | 1st | 2nd | 3rd | 4th | **This project** | Would rank |
 |---|---:|---:|---:|---:|---:|---|
-| **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99026** | **3rd** (2nd needs ≤ 446 commands) |
-| **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.97583** | **4th** (3rd needs ≤ ~4,500 commands) |
-| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98158** | **3rd** (2nd needs all 1,472 cubes) |
+| **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99036** | **2nd** (1st needs ≤ 405 commands) |
+| **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98040** | **3rd** (2nd needs ≤ 3,888 commands) |
+| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98347** | **3rd** (2nd needs ≤ ~8,100 commands) |
 
 The ranks only count once the files in `final_submissions/` are submitted on the site.
 
