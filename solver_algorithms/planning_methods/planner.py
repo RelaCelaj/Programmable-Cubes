@@ -29,7 +29,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
-from solver_algorithms.planning_methods.prune import consolidate, prune, reroute, retarget, retime
+from solver_algorithms.planning_methods.prune import consolidate, prune, replay, reroute, retarget, retime
 from solver_algorithms.planning_methods.vacancy_chains import HoleFiller
 
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -699,6 +699,23 @@ def _run_task(task):
                            minutes=minutes / 5)
         forward = retime(w["init_pos"], w["tgt"], forward, w["count_correct"], minutes=minutes / 4)
         forward = reroute(w["init_pos"], w["tgt"], forward)
+    if forward and task.get("polish"):
+        # goal swaps / dropped blocks with block repair, forward and on the reversed plan
+        from solver_algorithms.planning_methods.polish import reverse_round, shorten as polish_shorten
+        quiet = lambda *a: None
+        for _ in range(3):
+            left_minutes = (task["deadline"] - time.time()) / 60
+            step = min(task["polish"] / 12, left_minutes / 12)
+            if step < 0.01 or w["count_correct"](replay(w["init_pos"], w["tgt"], forward)) < n:
+                break
+            before = len(forward)
+            forward = polish_shorten(w["init_pos"], w["tgt"], forward, w["init_types"], w["count_correct"],
+                                     step, quiet)
+            back = reverse_round(w["init_pos"], w["tgt"], forward, w["init_types"], step, quiet)
+            if back is not None and len(back) <= len(forward):
+                forward = back
+            if len(forward) >= before:
+                break
     return forward, rev
 
 
@@ -725,7 +742,7 @@ class _InlinePool:
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
           multistart_share=0.4, initial=None, fixed_params=None, workers=None,
           shorten_reverse=0.0, shorten_forward=0.0, anneal_start=0.0, anneal_end=1.0,
-          restart_after=400, tail_bias=0.0, lns_reverse_share=None, log=print):
+          restart_after=400, tail_bias=0.0, lns_reverse_share=None, polish=0.0, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
@@ -831,7 +848,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
                       time_limit=max(1.0, phase_end - time.time()))
         params.update(fixed_params or {})
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=None,
-                    shorten=shorten_reverse if direction == "reverse" else 0.0,
+                    shorten=shorten_reverse if direction == "reverse" else 0.0, polish=polish,
                     label=f"run {counts['runs']:4d} ({direction})")
 
     def lns_task(phase_end):
@@ -856,7 +873,7 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
             cuts = cuts[2 * len(cuts) // 3:]
         cut = cuts[int(rng.integers(len(cuts)))]
         return dict(direction=direction, seed=int(rng.integers(1 << 30)), params=params, prefix=base[:cut],
-                    shorten=shorten_reverse if direction == "reverse" else shorten_forward,
+                    shorten=shorten_reverse if direction == "reverse" else shorten_forward, polish=polish,
                     lns=True, label=f"LNS {counts['lns']:4d} ({direction}, cut {cut})")
 
     def run_phase(pool, make_task, phase_end):
