@@ -1024,6 +1024,95 @@ def reinsert_blocks(init_pos, frame, commands, count_correct, minutes=2.0, max_t
     return commands
 
 
+def assign_goals(init_pos, frame, commands, types, count_correct, minutes=2.0, max_len=12,
+                 max_states=200000, log=None):
+    """
+    Optimal (Hungarian) reassignment of the end cells of the last blocks, per
+    cube type, on the L1 distance from where each cube stands when its last
+    block starts. The permutation splits into cycles; each cycle (of any
+    length up to max_len) is applied at once with block repair and kept if
+    the plan gets shorter.
+    """
+    from scipy.optimize import linear_sum_assignment
+    deadline = time.time() + minutes * 60
+    final = replay(init_pos, frame, commands)
+    if final is None:
+        return commands
+    need = count_correct(final)
+    types = np.asarray(types)
+    tried = set()
+    improved = True
+    while improved and time.time() < deadline:
+        improved = False
+        ends = _end_cells(init_pos, frame, commands)
+        last = {}
+        for s0, e0, c in _blocks(commands):
+            last[c] = (s0, e0)
+        sim = FastCubes(init_pos, frame_points=frame)
+        start_of = {}
+        for i, (c, m) in enumerate(commands):
+            if i == last[c][0]:
+                start_of[c] = np.array(sim.pos[c])
+            sim.move(c, m)
+        cycles = []
+        for t in set(int(types[c]) for c in last):
+            group = [c for c in sorted(last) if int(types[c]) == t]
+            st = np.array([start_of[c] for c in group])
+            en = np.array([ends[last[c][1] - 1] for c in group])
+            cost = np.array([last[c][1] - last[c][0] for c in group])
+            cross = np.abs(st[:, None, :] - en[None, :, :]).sum(axis=2)
+            # moves already spent are the cost of keeping the own goal
+            m = cross.copy()
+            m[np.arange(len(group)), np.arange(len(group))] = np.minimum(cost, cross.diagonal())
+            _, perm = linear_sum_assignment(m)
+            seen = set()
+            for a in range(len(group)):
+                if a in seen or perm[a] == a:
+                    continue
+                cyc = [a]
+                seen.add(a)
+                x = perm[a]
+                while x != a:
+                    cyc.append(x)
+                    seen.add(x)
+                    x = perm[x]
+                if len(cyc) <= max_len:
+                    gain = sum(cost[x] - cross[x, perm[x]] for x in cyc)
+                    cycles.append((-int(gain), [(group[x], group[perm[x]]) for x in cyc]))
+                    continue
+                # long cycle: windows of it, closed by the last cube taking the first cube's cell
+                for i in range(len(cyc)):
+                    for L in range(2, max_len + 1):
+                        w = [cyc[(i + k) % len(cyc)] for k in range(L)]
+                        pairs = [(w[k], w[k + 1]) for k in range(L - 1)] + [(w[-1], w[0])]
+                        gain = sum(cost[x] - cross[x, y] for x, y in pairs)
+                        if gain > 0:
+                            cycles.append((-int(gain), [(group[x], group[y]) for x, y in pairs]))
+        cycles.sort(key=lambda z: z[0])
+        for gain, cyc in cycles:
+            if time.time() > deadline:
+                break
+            key = tuple(sorted(cyc))
+            if key in tried or any(a not in last or b_ not in last for a, b_ in cyc):
+                continue
+            tried.add(key)
+            new_ends = list(ends)
+            for a, b_ in cyc:  # a takes b's end cell
+                for i in range(*last[a]):
+                    new_ends[i] = ends[last[b_][1] - 1]
+            fixed = _repair(init_pos, frame, commands, new_ends, max_states)
+            if fixed is None or len(fixed[0]) >= len(commands):
+                continue
+            if _check(init_pos, frame, fixed[0], need, count_correct):
+                if log:
+                    log(f"  assignment cycle of {len(cyc)} cubes (estimated gain {-gain}): "
+                        f"{len(commands)} -> {len(fixed[0])} commands")
+                commands = fixed[0]
+                improved = True
+                break
+    return commands
+
+
 def ruin_recreate(init_pos, frame, commands, types, count_correct, minutes=2.0, group=4,
                   max_times=300, seed=0, max_states=200000, log=None):
     """

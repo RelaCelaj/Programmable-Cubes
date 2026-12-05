@@ -6,9 +6,9 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9904** | **−0.9804** | **−0.9835** |
+| **Path planning solver** | **−0.9905** | **−0.9854** | **−0.9863** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,468 / 1,472 |
-| Place on the live ESA leaderboard (December 2026) | 2nd | 3rd | 3rd |
+| Place on the live ESA leaderboard (December 2026) | 2nd | 1st | 1st |
 
 ---
 
@@ -202,6 +202,7 @@ The path planning solver works the other way round: every cube that is not yet i
   - **Keeping cubes in place** (`keep_in_place`): on JWST 36 cubes started on a correct target cell but were moved away anyway (658 moves). Such a cube now stays, and the cube that would have taken its cell goes to the cell where it would have ended.
 
   This cut JWST from 5,075 to about 4,100 commands, Enterprise from 10,351 to about 9,000, and ISS from 448 to 443.
+- **The same operations on the reversed plan:** played backwards (every move inverted, `move ^ 1`), a plan leads from its final state back to the initial layout. In that direction the *first* blocks of the forward plan are the last ones, so a goal swap there changes **which cube leaves from which start position**, something the forward operations cannot change. After the reverse rounds the plan is turned forward again (cube IDs follow the start positions). Alternating forward and reverse rounds was the biggest single improvement of the project: JWST 4,072 → 3,070 and Enterprise 8,959 → 7,054 commands.
 
 **Endgame for the last cubes** ([`endgame.py`](solver_algorithms/planning_methods/endgame.py)). On Enterprise the last cubes belong in holes one layer under the surface. A cube can pivot into a pit in a flat surface, but not into a shaft two cells deep, so removing only the cube above the hole is not enough. The endgame digs a small **crater** (the cubes above the hole are parked outside), lets the right cube in, and refills the crater with the planner (or with a backtracking search over the filling order). One correct cube is worth about 600 commands on Enterprise, so the extra moves pay off. This placed 10 of the 14 missing cubes.
 
@@ -222,17 +223,17 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9904** |
-| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9804** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9835** |
+| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9905** |
+| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9854** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9863** |
 
 Details of the path planning solutions:
 
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
-| **ISS** | 148 / 148 | 443 | 6,000 |
-| **JWST** | 643 / 643 | 4,115 | 30,000 |
-| **Enterprise** | 1,468 / 1,472 | 9,034 | 100,000 |
+| **ISS** | 148 / 148 | 435 | 6,000 |
+| **JWST** | 643 / 643 | 3,070 | 30,000 |
+| **Enterprise** | 1,468 / 1,472 | 7,054 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
@@ -273,6 +274,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 11 | + LNS in both directions with retargeting in the shortening step, `20261203_234748` | −0.99017 | 148 / 148 | 452 |
 | 12 | further run, `20261204_003154` | −0.99026 | 148 / 148 | 448 |
 | 13 | + goal swaps and 3-cycles with block repair | −0.99036 | 148 / 148 | 443 |
+| 14 | + the same operations on the reversed plan | −0.99054 | 148 / 148 | 435 |
 
 **JWST**
 
@@ -299,6 +301,10 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 18 | + dropping blocks, repeated rounds (goal swaps, retiming, dropping, rerouting) | −0.97873 | 643 / 643 | 4,466 |
 | 19 | further rounds | −0.97981 | 643 / 643 | 4,238 |
 | 20 | + 3-cycles of goals | −0.98040 | 643 / 643 | 4,115 |
+| 21 | further rounds | −0.98061 | 643 / 643 | 4,072 |
+| 22 | + goal swaps and dropping blocks on the **reversed plan** | −0.98282 | 643 / 643 | 3,607 |
+| 23 | further reverse rounds | −0.98455 | 643 / 643 | 3,244 |
+| 24 | alternating forward and reverse rounds | −0.98538 | 643 / 643 | 3,070 |
 
 **Enterprise**
 
@@ -320,6 +326,10 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 13 | + repeated retargeting / retiming / pruning rounds (four rounds) | −0.98158 | 1,468 / 1,472 | 10,351 |
 | 14 | + block repair: goal swaps, dropping blocks, 3-cycles (two rounds) | −0.98278 | 1,468 / 1,472 | 9,515 |
 | 15 | third round | −0.98347 | 1,468 / 1,472 | 9,034 |
+| 16 | further rounds | −0.98358 | 1,468 / 1,472 | 8,959 |
+| 17 | + goal swaps and dropping blocks on the **reversed plan** | −0.98479 | 1,468 / 1,472 | 8,120 |
+| 18 | second reverse round | −0.98572 | 1,468 / 1,472 | 7,474 |
+| 19 | alternating forward and reverse rounds | −0.98632 | 1,468 / 1,472 | 7,054 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
@@ -327,13 +337,13 @@ Enterprise step 1 was a separate test run with the default settings; it was not 
 
 ### Comparison with the ESA Optimize leaderboard
 
-The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa.int/challenge/spoc-3-programmable-cubes/About). The table shows the live scores of 4 December 2026 (read from the site's public API; it lists one best score per user) and where this project's solutions would rank:
+The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa.int/challenge/spoc-3-programmable-cubes/About). The table shows the live scores of 4–5 December 2026 (read from the site's public API; it lists one best score per user) and where this project's solutions would rank:
 
 | Instance | 1st | 2nd | 3rd | 4th | **This project** | Would rank |
 |---|---:|---:|---:|---:|---:|---|
-| **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99036** | **2nd** (1st needs ≤ 405 commands) |
-| **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98040** | **3rd** (2nd needs ≤ 3,888 commands) |
-| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98347** | **3rd** (2nd needs ≤ ~8,100 commands) |
+| **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99054** | **2nd** (1st needs ≤ 405 commands) |
+| **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98538** | **1st** |
+| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98632** | **1st** |
 
 The ranks only count once the files in `final_submissions/` are submitted on the site.
 
