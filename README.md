@@ -6,9 +6,9 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9905** | **−0.9855** | **−0.9869** |
+| **Path planning solver** | **−0.9912** | **−0.9855** | **−0.9869** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,468 / 1,472 |
-| Place on the live ESA leaderboard (December 2026) | 2nd | 1st | 1st |
+| Place on the live ESA leaderboard (December 2026) | 1st | 1st | 1st |
 
 ---
 
@@ -203,6 +203,7 @@ The path planning solver works the other way round: every cube that is not yet i
 
   This cut JWST from 5,075 to about 4,100 commands, Enterprise from 10,351 to about 9,000, and ISS from 448 to 443.
 - **The same operations on the reversed plan:** played backwards (every move inverted, `move ^ 1`), a plan leads from its final state back to the initial layout. In that direction the *first* blocks of the forward plan are the last ones, so a goal swap there changes **which cube leaves from which start position**, something the forward operations cannot change. After the reverse rounds the plan is turned forward again (cube IDs follow the start positions). Alternating forward and reverse rounds was the biggest single improvement of the project: JWST 4,072 → 3,051 and Enterprise 8,959 → 6,672 commands. The rounds are run with [`polish.py`](solver_algorithms/planning_methods/polish.py): `python solver_algorithms/planning_methods/polish.py JWST 8 3` (minutes per step, rounds); it overwrites the submission only when the official fitness improves.
+- **Iterated local search** ([`ils.py`](solver_algorithms/planning_methods/ils.py)): when the polished ISS plan stopped improving, a few random goal swaps (on the plan or on the reversed plan, kept legal by the block repair; the plan may get longer) followed by polishing escaped the local optimum. Eleven copies with different seeds took ISS from 414 to 404 commands. The polishing also runs inside the LNS workers (`polish` and `lns_partner` settings in `run_planner.py`), which took ISS from 435 to 414.
 
 **Endgame for the last cubes** ([`endgame.py`](solver_algorithms/planning_methods/endgame.py)). On Enterprise the last cubes belong in holes one layer under the surface. A cube can pivot into a pit in a flat surface, but not into a shaft two cells deep, so removing only the cube above the hole is not enough. The endgame digs a small **crater** (the cubes above the hole are parked outside), lets the right cube in, and refills the crater with the planner (or with a backtracking search over the filling order). One correct cube is worth about 600 commands on Enterprise, so the extra moves pay off. This placed 10 of the 14 missing cubes.
 
@@ -223,7 +224,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9905** |
+| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9912** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9855** |
 | **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9869** |
 
@@ -231,7 +232,7 @@ Details of the path planning solutions:
 
 | Instance | Correct cubes | Commands used | Command limit |
 |---|---:|---:|---:|
-| **ISS** | 148 / 148 | 435 | 6,000 |
+| **ISS** | 148 / 148 | 404 | 6,000 |
 | **JWST** | 643 / 643 | 3,051 | 30,000 |
 | **Enterprise** | 1,468 / 1,472 | 6,672 | 100,000 |
 
@@ -275,6 +276,10 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 12 | further run, `20261204_003154` | −0.99026 | 148 / 148 | 448 |
 | 13 | + goal swaps and 3-cycles with block repair | −0.99036 | 148 / 148 | 443 |
 | 14 | + the same operations on the reversed plan | −0.99054 | 148 / 148 | 435 |
+| 15 | + polishing inside the LNS workers, 4-minute run, `20261205_225717` | −0.99069 | 148 / 148 | 428 |
+| 16 | 90-minute run, `20261206_001402` | −0.99099 | 148 / 148 | 414 |
+| 17 | + iterated local search (random goal swaps + polishing, 11 parallel copies) | −0.99108 | 148 / 148 | 410 |
+| 18 | further iterated local search rounds | −0.99121 | 148 / 148 | 404 |
 
 **JWST**
 
@@ -343,7 +348,7 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 
 | Instance | 1st | 2nd | 3rd | 4th | **This project** | Would rank |
 |---|---:|---:|---:|---:|---:|---|
-| **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99054** | **2nd** (1st needs ≤ 405 commands) |
+| **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99121** | **1st** |
 | **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98547** | **1st** |
 | **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98687** | **1st** |
 
@@ -414,6 +419,7 @@ Programmable-Cubes/
 │   │   ├── endgame.py                #   crater endgame for the last enclosed holes
 │   │   ├── run_planner.py            #   runs a problem, saves results and submission
 │   │   ├── polish.py                 #   alternating forward / reverse shortening rounds
+│   │   ├── ils.py                    #   iterated local search (random swaps + polish)
 │   │   ├── iss/        submit_planner_iss.py
 │   │   ├── jwst/       submit_planner_jwst.py
 │   │   └── enterprise/ submit_planner_enterprise.py

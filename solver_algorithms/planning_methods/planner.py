@@ -742,7 +742,7 @@ class _InlinePool:
 def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
           multistart_share=0.4, initial=None, fixed_params=None, workers=None,
           shorten_reverse=0.0, shorten_forward=0.0, anneal_start=0.0, anneal_end=1.0,
-          restart_after=400, tail_bias=0.0, lns_reverse_share=None, polish=0.0, log=print):
+          restart_after=400, tail_bias=0.0, lns_reverse_share=None, polish=0.0, lns_partner=False, log=print):
     """
     1. Multi-start: run the planner many times with different random
        tie-breaks and settings, in both directions.
@@ -866,6 +866,12 @@ def solve(udp, init_pos, minutes=5.0, seed=0, directions=("forward", "reverse"),
             params.update({k: v for k, v in (fixed_params or {}).items()
                            if k in ("rare_priority", "vacancy_routing", "vacancy_time",
                                     "rank_mode", "neutral_kicks", "max_kicks")})
+        if lns_partner:  # follow a globally optimal (Hungarian) assignment, with some slack
+            slack = [None, 0, 1, 2, 4][int(rng.integers(5))]
+            if slack is not None:
+                params["partner_slack"] = slack
+            elif rng.random() < 0.25:
+                params["assignment"] = True
         cuts = block_starts(base)
         if not cuts:
             return None
