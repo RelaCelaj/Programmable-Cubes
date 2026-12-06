@@ -584,10 +584,15 @@ The notebook [`programmable_cubes_kaggle.ipynb`](programmable_cubes_kaggle.ipynb
 4. runs the path planning solver live on ISS (a fresh plan in about a second, then the shortening steps: about 966 → 520 commands in a minute),
 5. plots the optimization history and compares the results with the live ESA leaderboard.
 
-To open it on Kaggle: **Create → New Notebook → File → Import Notebook**, choose the GitHub tab and paste
-`https://github.com/RelaCelaj/Programmable-Cubes/blob/main/programmable_cubes_kaggle.ipynb`
-(or upload the `.ipynb` file). In the notebook settings switch **Internet: On**, then **Run All**. The first cell
-clones this repository; everything runs on the free CPU session in a few minutes.
+To open it on Kaggle:
+
+1. Upload the project as a dataset: **Create → New Dataset**, upload a zip of the repository
+   (`git archive --format=zip --prefix=Programmable-Cubes/ -o Programmable-Cubes.zip HEAD`).
+2. **Create → New Notebook → File → Import Notebook → File**, upload `programmable_cubes_kaggle.ipynb`.
+3. In the notebook: **Add Input** → the dataset from step 1, then **Run All**.
+
+The first cell copies the project from the dataset; without a dataset it clones the repository from GitHub
+instead (needs **Internet: On** and a public repository). Everything runs on the free CPU session in a few minutes.
 
 The algorithms can also be started from a notebook cell like on a local machine, for example:
 
