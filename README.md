@@ -203,7 +203,7 @@ The path planning solver works the other way round: every cube that is not yet i
 
   This cut JWST from 5,075 to about 4,100 commands, Enterprise from 10,351 to about 9,000, and ISS from 448 to 443.
 - **The same operations on the reversed plan:** played backwards (every move inverted, `move ^ 1`), a plan leads from its final state back to the initial layout. In that direction the *first* blocks of the forward plan are the last ones, so a goal swap there changes **which cube leaves from which start position**, something the forward operations cannot change. After the reverse rounds the plan is turned forward again (cube IDs follow the start positions). Alternating forward and reverse rounds was the biggest single improvement of the project: JWST 4,072 → 3,051 and Enterprise 8,959 → 6,672 commands. The rounds are run with [`polish.py`](solver_algorithms/planning_methods/polish.py): `python solver_algorithms/planning_methods/polish.py JWST 8 3` (minutes per step, rounds); it overwrites the submission only when the official fitness improves.
-- **Iterated local search** ([`ils.py`](solver_algorithms/planning_methods/ils.py)): when the polished ISS plan stopped improving, a few random goal swaps (on the plan or on the reversed plan, kept legal by the block repair; the plan may get longer) followed by polishing escaped the local optimum. Eleven copies with different seeds took ISS from 414 to 403 commands. The polishing also runs inside the LNS workers (`polish` and `lns_partner` settings in `run_planner.py`), which took ISS from 435 to 414.
+- **Iterated local search** ([`ils.py`](solver_algorithms/planning_methods/ils.py)): when the polished ISS plan stopped improving, a few random goal swaps (on the plan or on the reversed plan, kept legal by the block repair; the plan may get longer) followed by polishing escaped the local optimum. Eleven copies with different seeds took ISS from 414 to 403 commands. The polishing also runs inside the LNS workers (`polish` setting in `run_planner.py`), which took ISS from 435 to 414. Letting the LNS follow the globally optimal (Hungarian) assignment (`lns_partner`) was also tried and gave no improvement, so it is off.
 
 **Endgame for the last cubes** ([`endgame.py`](solver_algorithms/planning_methods/endgame.py)). On Enterprise the last cubes belong in holes one layer under the surface. A cube can pivot into a pit in a flat surface, but not into a shaft two cells deep, so removing only the cube above the hole is not enough. The endgame digs a small **crater** (the cubes above the hole are parked outside), lets the right cube in, and refills the crater with the planner (or with a backtracking search over the filling order). One correct cube is worth about 600 commands on Enterprise, so the extra moves pay off. This placed 10 of the 14 missing cubes.
 
@@ -240,9 +240,9 @@ Approximate running time on a 12-core laptop:
 
 | Instance | Random Search | Greedy | Genetic Algorithm | Path Planning |
 |---|---:|---:|---:|---:|
-| **ISS** | ~11 s | ~10–35 s | ~36 min | first complete solution < 1 s, best after ~8 min |
-| **JWST** | ~6 min | ~2.5 min | ~11 min | first complete solution ~1 min, best after ~50 min |
-| **Enterprise** | ~5 min | ~32 min | ~10 min | −0.93 to −0.95 in under a minute, best after ~45 min |
+| **ISS** | ~11 s | ~10–35 s | ~36 min | first complete solution < 1 s; −0.990 after ~8 min; final result after several hours of LNS, polishing and iterated local search |
+| **JWST** | ~6 min | ~2.5 min | ~11 min | first complete solution ~1 min; −0.976 after ~1 h of LNS; final result after a few more hours of polishing |
+| **Enterprise** | ~5 min | ~32 min | ~10 min | −0.93 to −0.95 in under a minute; −0.970 after ~45 min; final result after endgame and a few hours of polishing |
 
 **Observations**
 
@@ -469,6 +469,15 @@ python solver_algorithms/planning_methods/enterprise/submit_planner_enterprise.p
 ```
 
 Each run starts from the best solution already saved in `final_submissions/` and only overwrites it with a better one, so running a script again can only keep or improve the result.
+
+**Shortening a saved plan** (also only saves when the result is better)
+
+```bash
+# alternating forward / reverse shortening rounds: problem, minutes per step, rounds
+python solver_algorithms/planning_methods/polish.py JWST 8 3
+# iterated local search: problem, minutes, seed (several copies with different seeds can run in parallel)
+python solver_algorithms/planning_methods/ils.py ISS 60 1
+```
 
 **Baselines on ISS** (fastest; good for a first test)
 
