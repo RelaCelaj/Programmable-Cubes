@@ -431,6 +431,7 @@ Programmable-Cubes/
 │   ├── test_planner.py               #   planner produces only legal moves
 │   └── test_submissions.py           #   all submissions valid + official fitness
 ├── final_submissions/                # Competition submission files (.json)
+├── programmable_cubes_kaggle.ipynb   # Kaggle notebook: evaluation, live demo, plots
 ├── requirements.txt
 └── README.md
 ```
@@ -575,17 +576,24 @@ Each file follows the format used by the [ESA Optimize platform](https://optimiz
 
 ## Running on Kaggle
 
-The project can also run in a Kaggle notebook (Settings → **Internet: On**):
+The notebook [`programmable_cubes_kaggle.ipynb`](programmable_cubes_kaggle.ipynb) runs the project on Kaggle. It
+
+1. loads and plots the three instances,
+2. re-evaluates every file in `final_submissions/` with the official simulator and compares the four algorithm families,
+3. replays every move of the best plans with the official simulator,
+4. runs the path planning solver live on ISS (a fresh plan in about a second, then the shortening steps: about 966 → 520 commands in a minute),
+5. plots the optimization history and compares the results with the live ESA leaderboard.
+
+To open it on Kaggle: **Create → New Notebook → File → Import Notebook**, choose the GitHub tab and paste
+`https://github.com/RelaCelaj/Programmable-Cubes/blob/main/programmable_cubes_kaggle.ipynb`
+(or upload the `.ipynb` file). In the notebook settings switch **Internet: On**, then **Run All**. The first cell
+clones this repository; everything runs on the free CPU session in a few minutes.
+
+The algorithms can also be started from a notebook cell like on a local machine, for example:
 
 ```python
-!git clone https://github.com/RelaCelaj/Programmable-Cubes.git
-%cd Programmable-Cubes
-!pip install -r requirements.txt
-
 !python solver_algorithms/planning_methods/iss/submit_planner_iss.py 5
 !python solver_algorithms/baseline_methods/iss/submit_random_search_iss.py
-!python solver_algorithms/heuristic_methods/iss/submit_greedy_iss.py
-!python solver_algorithms/optimization_methods/iss/submit_ga_iss.py
 ```
 
 ---
