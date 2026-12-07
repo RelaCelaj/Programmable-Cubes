@@ -438,7 +438,7 @@ Programmable-Cubes/
 │   ├── test_planner.py               #   planner produces only legal moves
 │   └── test_submissions.py           #   all submissions valid + official fitness
 ├── final_submissions/                # Competition submission files (.json)
-├── programmable_cubes_kaggle.ipynb   # Kaggle notebook: evaluation, live demo, plots
+├── programmable-cubes-notebook.ipynb # Kaggle notebook (with outputs): evaluation, live demo, plots
 ├── requirements.txt
 └── README.md
 ```
@@ -583,7 +583,7 @@ Each file follows the format used by the [ESA Optimize platform](https://optimiz
 
 ## Running on Kaggle
 
-The notebook [`programmable_cubes_kaggle.ipynb`](programmable_cubes_kaggle.ipynb) runs the project on Kaggle. It
+The notebook [`programmable-cubes-notebook.ipynb`](programmable-cubes-notebook.ipynb) runs the project on Kaggle. It
 
 1. loads and plots the three instances,
 2. re-evaluates every file in `final_submissions/` with the official simulator and compares the four algorithm families,
@@ -591,11 +591,13 @@ The notebook [`programmable_cubes_kaggle.ipynb`](programmable_cubes_kaggle.ipynb
 4. runs the path planning solver live on ISS (a fresh plan in about a second, then the shortening steps: about 966 → 520 commands in a minute),
 5. plots the optimization history and compares the results with the live ESA leaderboard.
 
+The file in the repository is the notebook as saved on Kaggle, **with the outputs of its last run** (7 December 2026), so the tables and plots can be read on GitHub without running it.
+
 To open it on Kaggle:
 
 1. Upload the project as a dataset: **Create → New Dataset**, upload a zip of the repository
    (`git archive --format=zip --prefix=Programmable-Cubes/ -o Programmable-Cubes.zip HEAD`).
-2. **Create → New Notebook → File → Import Notebook → File**, upload `programmable_cubes_kaggle.ipynb`.
+2. **Create → New Notebook → File → Import Notebook → File**, upload `programmable-cubes-notebook.ipynb`.
 3. In the notebook: **Add Input** → the dataset from step 1, then **Run All**.
 
 The first cell copies the project from the dataset; without a dataset it clones the repository from GitHub
