@@ -246,7 +246,7 @@ Details of the path planning solutions:
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 403 | 6,000 |
 | **JWST** | 643 / 643 | 3,051 | 30,000 |
-| **Enterprise** | 1,472 / 1,472 | 6,755 | 100,000 |
+| **Enterprise** | 1,472 / 1,472 | 6,745 | 100,000 |
 
 Approximate running time on a 12-core laptop (the baselines: all nine runs at the same time):
 
@@ -356,6 +356,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 23 | wrong cube enclosed in the hull swapped out (small crater) | −0.98928 | 1,471 / 1,472 | 6,835 |
 | 24 | last hole filled by a chain shift in the middle of the plan | −0.99012 | 1,472 / 1,472 | 6,859 |
 | 25 | polishing of the complete plan (forward and reverse rounds) | −0.99027 | 1,472 / 1,472 | 6,755 |
+| 26 | `run_planner.py Enterprise 0.5`, LNS on the saved plan, `20261207_223728` | −0.99029 | 1,472 / 1,472 | 6,745 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
@@ -369,7 +370,7 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 |---|---:|---:|---:|---:|---:|---|
 | **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99123** | **1st** |
 | **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98547** | **1st** |
-| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.99027** | **1st** |
+| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.99029** | **1st** |
 
 The ranks only count once the files in `final_submissions/` are submitted on the site.
 
