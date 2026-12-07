@@ -155,9 +155,14 @@ def save_results(problem, method_dir, key, title, udp, commands, data, all_fitne
     return path
 
 
+def submission_path(problem, key):
+    """final_submissions/<key>_<problem>_submission.json"""
+    return os.path.join(REPO_ROOT, "final_submissions", f"{key}_{problem.lower()}_submission.json")
+
+
 def save_submission(problem, key, title, udp, commands, fitness):
     """Competition file final_submissions/<key>_<problem>_submission.json."""
-    path = os.path.join(REPO_ROOT, "final_submissions", f"{key}_{problem.lower()}_submission.json")
+    path = submission_path(problem, key)
     udp.fitness(to_chromosome(commands))
     correct = correct_cubes(udp)
     create_submission(CHALLENGE_ID, problem.lower(), padded_decision_vector(commands, udp.setup["max_cmds"]),

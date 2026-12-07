@@ -20,17 +20,14 @@ import os
 import sys
 import time
 
-import numpy as np
-
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from src.programmable_cubes_UDP import programmable_cubes_UDP
-from src.submission_helper import create_submission
 from solver_algorithms.planning_methods.fast_cubes import FastCubes
-from solver_algorithms.planning_methods.planner import reverse_to_forward, to_chromosome
+from solver_algorithms.planning_methods.planner import reverse_to_forward
 from solver_algorithms.planning_methods.prune import (cycle_goals, drop_blocks, replay, reroute, retime,
                                                        swap_goals)
-from solver_algorithms.common import CHALLENGE_ID, load_saved_commands, padded_decision_vector
+from solver_algorithms.common import (evaluate, load_problem, load_saved_commands, problem_from_argv,
+                                      save_submission, submission_path)
 
 
 def counter(cells, cell_types, cube_types):
@@ -65,34 +62,26 @@ def reverse_round(init_pos, tgt, commands, types, minutes, log):
 
 
 def polish(problem, minutes=5.0, rounds=3, log=print):
-    udp = programmable_cubes_UDP(problem)
-    init = np.load(os.path.join(udp.setup["path"], "Initial_Config.npy"))
+    udp, init = load_problem(problem)
     tgt, tgt_types, types = udp.target_cube_positions, udp.target_cube_types, udp.initial_cube_types
-    path = f"final_submissions/planner_{problem.lower()}_submission.json"
-    commands = load_saved_commands(path)
-    best_fit = udp.fitness(to_chromosome(commands))[0]
+    commands = load_saved_commands(submission_path(problem, "planner"))
+    best_fit = evaluate(udp, commands)
     log(f"{problem}: start {len(commands)} commands, fitness {best_fit:.5f}")
     for r in range(rounds):
         log(f"  round {r + 1}, forward")
         commands = shorten(init, tgt, commands, types, counter(tgt, tgt_types, types), minutes, log)
         log(f"  round {r + 1}, reverse")
         back = reverse_round(init, tgt, commands, types, minutes, log)
-        if back is not None and udp.fitness(to_chromosome(back))[0] <= udp.fitness(to_chromosome(commands))[0]:
+        if back is not None and evaluate(udp, back) <= evaluate(udp, commands):
             commands = back
-        fit = udp.fitness(to_chromosome(commands))[0]
+        fit = evaluate(udp, commands)
         log(f"  round {r + 1}: {len(commands)} commands, fitness {fit:.5f}")
         if fit < best_fit:
             best_fit = fit
-            final = replay(init, tgt, commands)
-            correct = counter(tgt, tgt_types, types)(final)
-            create_submission(CHALLENGE_ID, problem.lower(),
-                              padded_decision_vector(commands, udp.setup["max_cmds"]), path,
-                              name=f"Path planning solver - {problem}",
-                              description=f"fitness {fit:.5f}, {correct}/{len(types)} cubes, {len(commands)} commands")
-            log(f"  saved {path}")
+            save_submission(problem, "planner", "Path planning solver", udp, commands, fit)
     return commands
 
 
 if __name__ == "__main__":
-    polish(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 5.0,
+    polish(problem_from_argv(), float(sys.argv[2]) if len(sys.argv) > 2 else 5.0,
            int(sys.argv[3]) if len(sys.argv) > 3 else 3)

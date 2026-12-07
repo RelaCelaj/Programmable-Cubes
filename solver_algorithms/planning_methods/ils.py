@@ -22,13 +22,12 @@ import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from src.programmable_cubes_UDP import programmable_cubes_UDP
-from src.submission_helper import create_submission
 from solver_algorithms.planning_methods.fast_cubes import FastCubes
-from solver_algorithms.planning_methods.planner import reverse_to_forward, to_chromosome
+from solver_algorithms.planning_methods.planner import reverse_to_forward
 from solver_algorithms.planning_methods.polish import counter, reverse_round, shorten
 from solver_algorithms.planning_methods.prune import _blocks, _end_cells, _repair, replay
-from solver_algorithms.common import CHALLENGE_ID, load_saved_commands, padded_decision_vector
+from solver_algorithms.common import (evaluate, load_problem, load_saved_commands, problem_from_argv,
+                                      save_submission, submission_path)
 
 
 def perturb(start, frame, commands, types, k, rng):
@@ -58,13 +57,11 @@ def perturb(start, frame, commands, types, k, rng):
 
 
 def iterated_search(problem, minutes=60.0, seed=0, step=0.15, log=print):
-    udp = programmable_cubes_UDP(problem)
-    init = np.load(os.path.join(udp.setup["path"], "Initial_Config.npy"))
+    udp, init = load_problem(problem)
     tgt, tgt_types, types = udp.target_cube_positions, udp.target_cube_types, udp.initial_cube_types
     count_correct = counter(tgt, tgt_types, types)
-    path = f"final_submissions/planner_{problem.lower()}_submission.json"
-    best = load_saved_commands(path)
-    best_fit = udp.fitness(to_chromosome(best))[0]
+    best = load_saved_commands(submission_path(problem, "planner"))
+    best_fit = evaluate(udp, best)
     need = count_correct(replay(init, tgt, best))
     current = list(best)
     rng = np.random.default_rng(seed)
@@ -96,14 +93,11 @@ def iterated_search(problem, minutes=60.0, seed=0, step=0.15, log=print):
         final = replay(init, tgt, candidate)
         if final is None or count_correct(final) < need:
             continue
-        fit = udp.fitness(to_chromosome(candidate))[0]
+        fit = evaluate(udp, candidate)
         if fit < best_fit:
             best, best_fit = list(candidate), fit
-            create_submission(CHALLENGE_ID, problem.lower(),
-                              padded_decision_vector(best, udp.setup["max_cmds"]), path,
-                              name=f"Path planning solver - {problem}",
-                              description=f"fitness {fit:.5f}, {need}/{len(types)} cubes, {len(best)} commands")
-            log(f"  new best: {len(best)} commands, fitness {fit:.5f} (saved)")
+            save_submission(problem, "planner", "Path planning solver", udp, best, fit)
+            log(f"  new best: {len(best)} commands, fitness {fit:.5f}")
         if len(candidate) <= len(current) or rng.random() < 0.1:
             current = candidate
         if rng.random() < 0.05:
@@ -112,5 +106,5 @@ def iterated_search(problem, minutes=60.0, seed=0, step=0.15, log=print):
 
 
 if __name__ == "__main__":
-    iterated_search(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 60.0,
+    iterated_search(problem_from_argv(), float(sys.argv[2]) if len(sys.argv) > 2 else 60.0,
                     int(sys.argv[3]) if len(sys.argv) > 3 else 0)

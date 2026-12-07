@@ -13,16 +13,12 @@ import sys
 import time
 from datetime import datetime
 
-import numpy as np
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+from solver_algorithms.common import (correct_cubes, evaluate, load_problem, load_saved_commands,  # noqa: E402
+                                      problem_from_argv, results_dir, save_submission, submission_path)
+from solver_algorithms.planning_methods.planner import solve  # noqa: E402
 
-repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, repo_root)
-
-from src.programmable_cubes_UDP import programmable_cubes_UDP
-from src.submission_helper import create_submission
-from solver_algorithms.common import (CHALLENGE_ID, correct_cubes, load_saved_commands,  # noqa: F401
-                                      padded_decision_vector, to_chromosome)
-from solver_algorithms.planning_methods.planner import solve
+KEY, TITLE, METHOD_DIR = "planner", "Path planning solver", "planning_methods"
 
 # What works best for each problem (found by experiments, see README):
 # ISS and Enterprise are solved best forward; JWST only gets complete in the
@@ -41,29 +37,25 @@ SETTINGS = {
 
 
 def run(problem, minutes, seed=0):
-    os.chdir(repo_root)
-    udp = programmable_cubes_UDP(problem)
+    udp, init = load_problem(problem)
     setup = udp.setup
-    init = np.load(os.path.join(setup["path"], "Initial_Config.npy"))
     n, max_cmds = len(init), setup["max_cmds"]
     key = problem.lower()
-    submission_path = os.path.join(repo_root, "final_submissions", f"planner_{key}_submission.json")
-    results_dir = os.path.join(repo_root, "solver_algorithms", "results_output", key, "planning_methods")
-    os.makedirs(results_dir, exist_ok=True)
+    out = results_dir(problem, METHOD_DIR)
 
     print("=" * 80)
     print(f"PATH PLANNING SOLVER - {problem}")
     print(f"cubes: {n} | cube types: {setup['num_cube_types']} | command limit: {max_cmds} | time budget: {minutes} min")
     print("=" * 80)
 
-    saved = load_saved_commands(submission_path)
+    saved = load_saved_commands(submission_path(problem, KEY))
     start = time.time()
     best = solve(udp, init, minutes=minutes, seed=seed, initial=saved, **SETTINGS.get(problem, {}))
     elapsed = time.time() - start
 
     # Official verification of the final solution
     commands = best["commands"]
-    fitness = float(udp.fitness(to_chromosome(commands))[0])
+    fitness = evaluate(udp, commands)
     correct = correct_cubes(udp)
     print("-" * 80)
     print(f"official fitness: {fitness:.5f} | correct cubes: {correct}/{n} | commands: {len(commands)}")
@@ -76,10 +68,10 @@ def run(problem, minutes, seed=0):
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     all_types = list(range(setup["num_cube_types"]))
     udp.plot("ensemble", all_types)
-    plt.savefig(os.path.join(results_dir, f"planner_{key}_ensemble_{stamp}.png"), dpi=200, bbox_inches="tight")
+    plt.savefig(os.path.join(out, f"{KEY}_{key}_ensemble_{stamp}.png"), dpi=200, bbox_inches="tight")
     plt.close("all")
     udp.plot("target", all_types)
-    plt.savefig(os.path.join(results_dir, f"planner_{key}_target_{stamp}.png"), dpi=200, bbox_inches="tight")
+    plt.savefig(os.path.join(out, f"{KEY}_{key}_target_{stamp}.png"), dpi=200, bbox_inches="tight")
     plt.close("all")
 
     if best["trace"]:
@@ -90,10 +82,10 @@ def run(problem, minutes, seed=0):
         plt.ylabel("best fitness (lower is better)")
         plt.title(f"Path planning solver - {problem}")
         plt.grid(alpha=0.3)
-        plt.savefig(os.path.join(results_dir, f"planner_{key}_convergence_{stamp}.png"), dpi=200, bbox_inches="tight")
+        plt.savefig(os.path.join(out, f"{KEY}_{key}_convergence_{stamp}.png"), dpi=200, bbox_inches="tight")
         plt.close("all")
 
-    with open(os.path.join(results_dir, f"planner_{key}_results_{stamp}.json"), "w") as f:
+    with open(os.path.join(out, f"{KEY}_{key}_results_{stamp}.json"), "w") as f:
         json.dump({
             "problem": problem,
             "algorithm": "path planning (BFS + ejection chains + multi-start + LNS)",
@@ -109,15 +101,12 @@ def run(problem, minutes, seed=0):
             "trace": best["trace"],
         }, f, indent=2)
 
-    create_submission(CHALLENGE_ID, key, padded_decision_vector(commands, max_cmds), submission_path,
-                      name=f"Path planning solver - {problem}",
-                      description=f"fitness {fitness:.5f}, {correct}/{n} cubes, {len(commands)} commands")
-    print(f"submission saved: {submission_path}")
+    save_submission(problem, KEY, TITLE, udp, commands, fitness)
     return fitness
 
 
 if __name__ == "__main__":
-    problem = sys.argv[1] if len(sys.argv) > 1 else "ISS"
+    problem = problem_from_argv()
     minutes = float(sys.argv[2]) if len(sys.argv) > 2 else 5.0
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     run(problem, minutes, seed)

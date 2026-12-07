@@ -10,13 +10,12 @@ or  python -m pytest tests
 import os
 import sys
 
-import numpy as np
-
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, repo_root)
 os.chdir(repo_root)
 
-from src.programmable_cubes_UDP import ProgrammableCubes, programmable_cubes_UDP
+from src.programmable_cubes_UDP import ProgrammableCubes
+from solver_algorithms.common import load_problem
 from solver_algorithms.planning_methods.fast_cubes import FastCubes
 from solver_algorithms.planning_methods.planner import (best_prefix, forward_to_reverse, plan,
                                                         reverse_to_forward, to_chromosome)
@@ -24,8 +23,7 @@ from solver_algorithms.planning_methods.prune import _end_cells, _repair, rerout
 
 
 def run_iss_plan(seed=3):
-    udp = programmable_cubes_UDP("ISS")
-    init = np.load(os.path.join(udp.setup["path"], "Initial_Config.npy"))
+    udp, init = load_problem("ISS")
     commands, _, history = plan(init, udp.initial_cube_types, udp.target_cube_positions,
                                 udp.target_cube_types, seed=seed)
     commands = commands[:best_prefix(history, len(init), udp.setup["max_cmds"])]
@@ -46,9 +44,8 @@ def test_iss_plan():
 def check_saved_jwst_plan():
     """The saved JWST plan survives forward -> reverse -> forward unchanged, and
     rerouting keeps it legal with the same fitness or better."""
-    from solver_algorithms.planning_methods.run_planner import load_saved_commands
-    udp = programmable_cubes_UDP("JWST")
-    init = np.load(os.path.join(udp.setup["path"], "Initial_Config.npy"))
+    from solver_algorithms.common import load_saved_commands
+    udp, init = load_problem("JWST")
     commands = load_saved_commands("final_submissions/planner_jwst_submission.json")
     fitness = udp.fitness(to_chromosome(commands))[0]
     rev = forward_to_reverse(commands, udp.final_cube_positions, udp.target_cube_positions,
