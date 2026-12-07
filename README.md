@@ -6,8 +6,8 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9912** | **−0.9855** | **−0.9869** |
-| Cubes placed correctly | 148 / 148 | 643 / 643 | 1,468 / 1,472 |
+| **Path planning solver** | **−0.9912** | **−0.9855** | **−0.9893** |
+| Cubes placed correctly | 148 / 148 | 643 / 643 | 1,471 / 1,472 |
 | Place on the live ESA leaderboard (December 2026) | 1st | 1st | 1st |
 
 ---
@@ -205,7 +205,7 @@ The path planning solver works the other way round: every cube that is not yet i
 - **The same operations on the reversed plan:** played backwards (every move inverted, `move ^ 1`), a plan leads from its final state back to the initial layout. In that direction the *first* blocks of the forward plan are the last ones, so a goal swap there changes **which cube leaves from which start position**, something the forward operations cannot change. After the reverse rounds the plan is turned forward again (cube IDs follow the start positions). Alternating forward and reverse rounds was the biggest single improvement of the project: JWST 4,072 → 3,051 and Enterprise 8,959 → 6,672 commands. The rounds are run with [`polish.py`](solver_algorithms/planning_methods/polish.py): `python solver_algorithms/planning_methods/polish.py JWST 8 3` (minutes per step, rounds); it overwrites the submission only when the official fitness improves.
 - **Iterated local search** ([`ils.py`](solver_algorithms/planning_methods/ils.py)): when the polished ISS plan stopped improving, a few random goal swaps (on the plan or on the reversed plan, kept legal by the block repair; the plan may get longer) followed by polishing escaped the local optimum. Eleven copies with different seeds took ISS from 414 to 403 commands. The polishing also runs inside the LNS workers (`polish` setting in `run_planner.py`), which took ISS from 435 to 414. Letting the LNS follow the globally optimal (Hungarian) assignment was also tried and gave no improvement, so it was removed again.
 
-**Endgame for the last cubes** ([`endgame.py`](solver_algorithms/planning_methods/endgame.py)). On Enterprise the last cubes belong in holes one layer under the surface. A cube can pivot into a pit in a flat surface, but not into a shaft two cells deep, so removing only the cube above the hole is not enough. The endgame digs a small **crater** (the cubes above the hole are parked outside), lets the right cube in, and refills the crater with the planner (or with a backtracking search over the filling order). One correct cube is worth about 600 commands on Enterprise, so the extra moves pay off. This placed 10 of the 14 missing cubes.
+**Endgame for the last cubes** ([`endgame.py`](solver_algorithms/planning_methods/endgame.py)). On Enterprise the last cubes belong in holes one layer under the surface. A cube can pivot into a pit in a flat surface, but not into a shaft two cells deep, so removing only the cube above the hole is not enough. The endgame digs a small **crater** (the cubes above the hole are parked outside), lets the right cube in, and refills the crater with the planner (or with a backtracking search over the filling order). One correct cube is worth about 600 commands on Enterprise, so the extra moves pay off. This placed 13 of the 14 missing cubes: ten in the first run, two more when the endgame was run again on the shortened plan, and one by swapping a wrong cube that was enclosed in the hull (four neighbouring cells are opened, the wrong cube leaves, the right one enters, and the cells are closed again).
 
 Settings that work best per instance (found by experiments, set in [`run_planner.py`](solver_algorithms/planning_methods/run_planner.py)):
 
@@ -226,7 +226,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 |---|---:|---:|---:|---:|
 | **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9912** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9855** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9869** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9893** |
 
 Details of the path planning solutions:
 
@@ -234,7 +234,7 @@ Details of the path planning solutions:
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 403 | 6,000 |
 | **JWST** | 643 / 643 | 3,051 | 30,000 |
-| **Enterprise** | 1,468 / 1,472 | 6,672 | 100,000 |
+| **Enterprise** | 1,471 / 1,472 | 6,835 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
@@ -249,7 +249,7 @@ Approximate running time on a 12-core laptop:
 - **Path planning is 5–50× better than the other methods** on every instance. It is the only method that actually rebuilds the spacecraft: all cubes of ISS and JWST end up in the right place.
 - The genetic algorithm is the best of the three baselines; the greedy heuristic is about as good as random search.
 - JWST is the hardest instance for the planner: in the forward direction some wrong cubes get trapped inside the dense target, so it only gets complete in the reverse direction with a bridge.
-- On Enterprise the last cubes are blocked. Holes of rare cube types get sealed when the common type-0 cubes around them are placed first; filling rare-type cells early and routing cubes through the ship sliding-puzzle style reduced the missing cubes from 38 to 14, and the crater endgame to 4. The last 4 holes lie next to small concavities of the ship: the crater can be refilled, but one neighbouring cell always stays open.
+- On Enterprise the last cubes are blocked. Holes of rare cube types get sealed when the common type-0 cubes around them are placed first; filling rare-type cells early and routing cubes through the ship sliding-puzzle style reduced the missing cubes from 38 to 14, and the crater endgame to 1. The last hole is at the end of a closed cavity inside the ship. A cube in that cell has no legal move, and moves are reversible, so no cube can enter it at the end. It could only be filled much earlier in the plan, before the cavity closes, but at that time the neighbouring cube is still needed to keep the ensemble connected.
 - The biggest lever was the assignment of cubes to targets: on JWST the cubes travelled about 3,800 cells (L1) where the optimal assignment would need about 2,100. Swapping targets inside a fixed plan only worked for a few pairs until the block repair was added: a swap almost always breaks some later block of another cube, and repairing those blocks with shortest paths made most swaps possible.
 - Results vary between runs because all methods use randomness.
 
@@ -338,6 +338,9 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 18 | second reverse round | −0.98572 | 1,468 / 1,472 | 7,474 |
 | 19 | alternating forward and reverse rounds | −0.98632 | 1,468 / 1,472 | 7,054 |
 | 20 | second alternating round | −0.98687 | 1,468 / 1,472 | 6,672 |
+| 21 | crater endgame again on the shortened plan | −0.98835 | 1,470 / 1,472 | 6,869 |
+| 22 | polishing (forward and reverse rounds) | −0.98852 | 1,470 / 1,472 | 6,749 |
+| 23 | wrong cube enclosed in the hull swapped out (small crater) | −0.98928 | 1,471 / 1,472 | 6,835 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
@@ -351,7 +354,7 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 |---|---:|---:|---:|---:|---:|---|
 | **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99123** | **1st** |
 | **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98547** | **1st** |
-| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98687** | **1st** |
+| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.98928** | **1st** |
 
 The ranks only count once the files in `final_submissions/` are submitted on the site.
 
