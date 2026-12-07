@@ -1,0 +1,25 @@
+{
+  "problem": "Enterprise",
+  "algorithm": "path planning (BFS + ejection chains + multi-start + LNS)",
+  "fitness": -0.9903032863849767,
+  "correct_cubes": 1472,
+  "num_cubes": 1472,
+  "commands": 6735,
+  "max_commands": 100000,
+  "runtime_seconds": 65.24901676177979,
+  "planner_runs": 11,
+  "lns_steps": 14,
+  "best_run": {
+    "direction": "resumed"
+  },
+  "trace": [
+    [
+      0.7589831352233887,
+      -0.9902888888888889
+    ],
+    [
+      65.24901676177979,
+      -0.9903032863849767
+    ]
+  ]
+}
