@@ -6,7 +6,7 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 
 | Best result (official fitness, −1 is perfect) | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| **Path planning solver** | **−0.9912** | **−0.9855** | **−0.9901** |
+| **Path planning solver** | **−0.9912** | **−0.9855** | **−0.9903** |
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,472 / 1,472 |
 | Place on the live ESA leaderboard (December 2026) | 1st | 1st | 1st |
 
@@ -228,7 +228,7 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 |---|---:|---:|---:|---:|
 | **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9912** |
 | **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9855** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9901** |
+| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9903** |
 
 Details of the path planning solutions:
 
@@ -236,7 +236,7 @@ Details of the path planning solutions:
 |---|---:|---:|---:|
 | **ISS** | 148 / 148 | 403 | 6,000 |
 | **JWST** | 643 / 643 | 3,051 | 30,000 |
-| **Enterprise** | 1,472 / 1,472 | 6,859 | 100,000 |
+| **Enterprise** | 1,472 / 1,472 | 6,755 | 100,000 |
 
 Approximate running time on a 12-core laptop:
 
@@ -344,6 +344,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 22 | polishing (forward and reverse rounds) | −0.98852 | 1,470 / 1,472 | 6,749 |
 | 23 | wrong cube enclosed in the hull swapped out (small crater) | −0.98928 | 1,471 / 1,472 | 6,835 |
 | 24 | last hole filled by a chain shift in the middle of the plan | −0.99012 | 1,472 / 1,472 | 6,859 |
+| 25 | polishing of the complete plan (forward and reverse rounds) | −0.99027 | 1,472 / 1,472 | 6,755 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
@@ -357,7 +358,7 @@ The challenge has public leaderboards on [optimize.esa.int](https://optimize.esa
 |---|---:|---:|---:|---:|---:|---|
 | **ISS** | −0.99119 | −0.99030 | −0.98643 | −0.98088 | **−0.99123** | **1st** |
 | **JWST** | −0.98155 | −0.98148 | −0.97855 | −0.95364 | **−0.98547** | **1st** |
-| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.99012** | **1st** |
+| **Enterprise** | −0.98610 | −0.98483 | −0.97918 | −0.97831 | **−0.99027** | **1st** |
 
 The ranks only count once the files in `final_submissions/` are submitted on the site.
 
