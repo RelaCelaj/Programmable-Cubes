@@ -343,7 +343,7 @@ How the result improved step by step. Rows marked with a timestamp have their pl
 | 21 | crater endgame again on the shortened plan | −0.98835 | 1,470 / 1,472 | 6,869 |
 | 22 | polishing (forward and reverse rounds) | −0.98852 | 1,470 / 1,472 | 6,749 |
 | 23 | wrong cube enclosed in the hull swapped out (small crater) | −0.98928 | 1,471 / 1,472 | 6,835 |
-| 24 | last hole filled by a chain shift in the middle of the plan | −0.99012 | **1,472 / 1,472** | 6,859 |
+| 24 | last hole filled by a chain shift in the middle of the plan | −0.99012 | 1,472 / 1,472 | 6,859 |
 
 Steps without a timestamp were done by the shortening and endgame functions on the saved plan (scratch scripts that call `prune.py` and `endgame.py`); their result is the submission file of that commit in the git history.
 
