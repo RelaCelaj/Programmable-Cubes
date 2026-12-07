@@ -27,6 +27,7 @@ from collections import deque
 
 import numpy as np
 
+from solver_algorithms.common import to_chromosome  # noqa: F401  (chromosome format, also imported from here)
 from solver_algorithms.planning_methods.fast_cubes import FastCubes, can_be_entered
 from solver_algorithms.planning_methods.prune import consolidate, prune, replay, reroute, retarget, retime
 from solver_algorithms.planning_methods.vacancy_chains import HoleFiller
@@ -553,10 +554,6 @@ def best_prefix(history, n, max_cmds):
         if score > best_score:
             best_score, best_len = score, length
     return best_len
-
-
-def to_chromosome(commands):
-    return np.array([v for c, m in commands for v in (int(c), int(m))] + [-1], dtype=np.int64)
 
 
 def block_starts(commands):

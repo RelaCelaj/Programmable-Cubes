@@ -13,9 +13,6 @@ import sys
 import time
 from datetime import datetime
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -23,9 +20,9 @@ sys.path.insert(0, repo_root)
 
 from src.programmable_cubes_UDP import programmable_cubes_UDP
 from src.submission_helper import create_submission
-from solver_algorithms.planning_methods.planner import solve, to_chromosome
-
-CHALLENGE_ID = "spoc-3-programmable-cubes"
+from solver_algorithms.common import (CHALLENGE_ID, correct_cubes, load_saved_commands,  # noqa: F401
+                                      padded_decision_vector, to_chromosome)
+from solver_algorithms.planning_methods.planner import solve
 
 # What works best for each problem (found by experiments, see README):
 # ISS and Enterprise are solved best forward; JWST only gets complete in the
@@ -41,37 +38,6 @@ SETTINGS = {
     "Enterprise": dict(directions=("forward",),
                        fixed_params=dict(rare_priority=5.0, vacancy_routing=True, vacancy_time=120.0)),
 }
-
-
-def load_saved_commands(path):
-    """Command list stored in an earlier submission file (None if there is none)."""
-    if not os.path.exists(path):
-        return None
-    with open(path) as f:
-        vector = json.load(f)[0]["decisionVector"]
-    commands = []
-    for i in range(0, len(vector) - 1, 2):
-        if vector[i] == -1:
-            break
-        commands.append((int(vector[i]), int(vector[i + 1])))
-    return commands or None
-
-
-def padded_decision_vector(commands, max_cmds):
-    """Fixed-length vector: commands, then (-1, 0) no-op pairs, then the final -1."""
-    vector = [v for c, m in commands for v in (int(c), int(m))]
-    vector += [-1, 0] * (max_cmds - len(commands))
-    vector.append(-1)
-    return vector
-
-
-def count_correct(udp):
-    correct = 0
-    final = udp.final_cube_positions
-    for t in range(udp.setup["num_cube_types"]):
-        targets = {tuple(p) for p in udp.target_cube_positions[udp.target_cube_types == t].tolist()}
-        correct += sum(tuple(p) in targets for p in final[udp.initial_cube_types == t].tolist())
-    return correct
 
 
 def run(problem, minutes, seed=0):
@@ -98,10 +64,14 @@ def run(problem, minutes, seed=0):
     # Official verification of the final solution
     commands = best["commands"]
     fitness = float(udp.fitness(to_chromosome(commands))[0])
-    correct = count_correct(udp)
+    correct = correct_cubes(udp)
     print("-" * 80)
     print(f"official fitness: {fitness:.5f} | correct cubes: {correct}/{n} | commands: {len(commands)}")
     print(f"planner runs: {best['runs']} | LNS steps: {best['lns_steps']} | time: {elapsed:.1f} s")
+
+    import matplotlib
+    matplotlib.use("Agg")  # plots are only saved to files
+    import matplotlib.pyplot as plt
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     all_types = list(range(setup["num_cube_types"]))

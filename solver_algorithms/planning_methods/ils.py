@@ -28,8 +28,7 @@ from solver_algorithms.planning_methods.fast_cubes import FastCubes
 from solver_algorithms.planning_methods.planner import reverse_to_forward, to_chromosome
 from solver_algorithms.planning_methods.polish import counter, reverse_round, shorten
 from solver_algorithms.planning_methods.prune import _blocks, _end_cells, _repair, replay
-from solver_algorithms.planning_methods.run_planner import (CHALLENGE_ID, load_saved_commands,
-                                                            padded_decision_vector)
+from solver_algorithms.common import CHALLENGE_ID, load_saved_commands, padded_decision_vector
 
 
 def perturb(start, frame, commands, types, k, rng):

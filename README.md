@@ -113,58 +113,58 @@ Once every cube is in place, only the number of commands still matters. For exam
 
 ## Algorithms
 
-The project contains four methods. The first three treat a solution as a list of moves and improve it by trial and error; they are kept as **baselines**. The fourth plans where every cube has to go and how it gets there.
+The project contains four methods. **Each method is one file that solves all three problems**; only a `SETTINGS` table with the parameters for ISS, JWST and Enterprise differs (larger structures need longer solutions, smaller populations, and so on). Everything the methods have in common is in [`solver_algorithms/common.py`](solver_algorithms/common.py): loading a problem, the solution format, evaluation with the official simulator, saving results and plots, and writing the submission file. The first three methods are kept as **baselines**; the fourth plans where every cube has to go and how it gets there.
 
 ### 1. Baseline: Random Search
-`solver_algorithms/baseline_methods/`
+[`solver_algorithms/baseline_methods/random_search.py`](solver_algorithms/baseline_methods/random_search.py)
 
 Generates many random move sequences, evaluates each one with the simulator and keeps the best. It uses no knowledge of the problem, so it serves as the **reference point** that every smarter method must beat.
 
 | | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
 | Iterations | 1,000 | 1,000 | 500 |
+| Max moves per solution | 200 | 3,000 | 2,000 |
 
 ### 2. Heuristic: Greedy
-`solver_algorithms/heuristic_methods/`
+[`solver_algorithms/heuristic_methods/greedy_solver.py`](solver_algorithms/heuristic_methods/greedy_solver.py)
 
-Builds a solution step by step, at each step picking the cube and move that look best **right now**:
+Builds a solution one move at a time, always taking the move that looks best **right now**:
 
-- prefers cubes that are far from any target position (they need to move),
-- scores each candidate move by how much it brings the cube closer to the target,
-- mixes greedy choices with random exploration (≈70% / 30%) so it does not always repeat the same path,
-- remembers recent moves to avoid undoing them (e.g. moving a cube back and forth).
+1. pick a random cube that is not yet on a target cell of its own type,
+2. try its six pivot moves in the fast simulator (same rules as the official one, see the tests),
+3. take the move that brings the cube closest to the nearest free target cell of its type; if no move gets it closer, a non-improving move is taken only with a small probability (5%), and a move that would undo the cube's previous move is never taken.
 
-It is fast but can get stuck in **local optima**, because a move that looks good now may block better moves later.
+The construction is repeated several times with different random choices, and the official fitness is checked at regular points along each construction; the best prefix is kept, because more moves also cost fitness. The greedy method is fast and places most cubes, but it gets stuck in **local optima**: a cube can only follow the moves that look good right now, and cubes block each other.
 
 | | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
-| Construction runs | 500 | 500 | 500 |
-| Max moves per solution | 200 | 1,200 | 10,000 |
+| Construction runs | 20 | 8 | 5 |
+| Max moves per construction | 1,500 | 10,000 | 40,000 |
 
 ### 3. Optimizer: Genetic Algorithm
-`solver_algorithms/optimization_methods/`
+[`solver_algorithms/optimization_methods/ga_solver.py`](solver_algorithms/optimization_methods/ga_solver.py)
 
-An evolutionary algorithm that improves a **population** of solutions over many generations:
+An evolutionary algorithm that improves a **population** of move lists over many generations:
 
-1. **Initialization**: mix of smart (target-aware), greedy and random individuals.
+1. **Initialization**: random move lists, with moves that cancel each other removed.
 2. **Selection**: tournament selection picks parents with better fitness.
-3. **Crossover**: combines move sequences of two parents into a child.
-4. **Mutation**: randomly changes, inserts or deletes moves. The mutation rate **adapts**: it increases when progress stalls.
-5. **Elitism**: the best individuals are always kept for the next generation.
-6. **Local search and cleanup**: small improvements on good individuals and removal of moves that cancel each other (a move followed by its inverse).
+3. **Crossover**: gene by gene the child takes the move of the better parent with probability 0.75.
+4. **Mutation**: inserts, deletes or changes moves. The mutation rate **adapts**: it grows while the best fitness stagnates and shrinks after an improvement.
+5. **Elitism**: the best individuals are always kept; after long stagnation the rest of the population is restarted.
+6. **Local search and cleanup**: single-move changes that are kept when they improve, and removal of a move followed by its inverse.
+7. **Fitness cache**: identical individuals are never evaluated twice.
 
-The **enhanced** versions for JWST and Enterprise add diversity preservation, a memory of good solutions to avoid duplicates, and parameters scaled to the larger structures.
-
-| | ISS (GA) | JWST (Enhanced GA) | Enterprise (Enhanced GA) |
+| | ISS | JWST | Enterprise |
 |---|---:|---:|---:|
 | Population | 100 | 50 | 40 |
-| Generations | 250 | 120 | 100 |
-| Max chromosome length | 800 | 1,500 | 1,500 |
+| Generations | 250 | 120 | 60 |
+| Moves per solution | 80–800 | 50–1,500 | 50–1,500 |
+| Local search | 30% × 15 steps | – | – |
 
 ### 4. Path Planning Solver
 `solver_algorithms/planning_methods/`
 
-**Why the first three methods stay far from the target:** they search over random lists of moves, they do not know which target position each cube should go to, and they re-run the whole move list from the start for every evaluation, which makes them slow.
+**Why the baselines do not finish the job:** random search and the genetic algorithm search over random lists of moves; they do not know which target position each cube should go to, and they re-run the whole move list from the start for every evaluation, which makes them slow. The greedy method knows the targets and places most cubes, but it only looks one move ahead: a cube follows whatever move gets it closer right now, cubes block each other, and nothing decides in which order the cells should be filled, so the last cubes get stuck.
 
 The path planning solver works the other way round: every cube that is not yet in a correct place is sent along the **shortest legal path** to a free target position of its own type. It is built from the following parts.
 
@@ -226,9 +226,19 @@ Best fitness obtained by each algorithm (**lower is better**). All values were r
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
-| **ISS** | −0.0285 | −0.0353 | −0.1749 | **−0.9912** |
-| **JWST** | −0.0167 | −0.0151 | −0.0424 | **−0.9855** |
-| **Enterprise** | −0.0092 | −0.0027 | −0.0189 | **−0.9903** |
+| **ISS** | −0.0285 | −0.8776 | −0.1485 | **−0.9912** |
+| **JWST** | −0.0167 | −0.6154 | −0.0613 | **−0.9855** |
+| **Enterprise** | −0.0092 | −0.7256 | −0.0279 | **−0.9903** |
+
+Correct cubes in the saved solutions:
+
+| Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
+|---|---:|---:|---:|---:|
+| **ISS** | 26 / 148 | 136 / 148 | 41 / 148 | **148 / 148** |
+| **JWST** | 153 / 643 | 465 / 643 | 176 / 643 | **643 / 643** |
+| **Enterprise** | 349 / 1,472 | 1,193 / 1,472 | 369 / 1,472 | **1,472 / 1,472** |
+
+A fitness close to 0 does not mean that no cube is correct: part of the start layout already overlaps the target, and the fitness is measured relative to the start (see *Fitness Function*).
 
 Details of the path planning solutions:
 
@@ -238,18 +248,19 @@ Details of the path planning solutions:
 | **JWST** | 643 / 643 | 3,051 | 30,000 |
 | **Enterprise** | 1,472 / 1,472 | 6,755 | 100,000 |
 
-Approximate running time on a 12-core laptop:
+Approximate running time on a 12-core laptop (the baselines: all nine runs at the same time):
 
 | Instance | Random Search | Greedy | Genetic Algorithm | Path Planning |
 |---|---:|---:|---:|---:|
-| **ISS** | ~11 s | ~10–35 s | ~36 min | first complete solution < 1 s; −0.990 after ~8 min; final result after several hours of LNS, polishing and iterated local search |
-| **JWST** | ~6 min | ~2.5 min | ~11 min | first complete solution ~1 min; −0.976 after ~1 h of LNS; final result after a few more hours of polishing |
-| **Enterprise** | ~5 min | ~32 min | ~10 min | −0.93 to −0.95 in under a minute; −0.970 after ~45 min; final result after endgame and a few hours of polishing |
+| **ISS** | ~13 s | ~3 min | ~17 min | first complete solution < 1 s; −0.990 after ~8 min; final result after several hours of LNS, polishing and iterated local search |
+| **JWST** | ~8 min | ~9 min | ~14 min | first complete solution ~1 min; −0.976 after ~1 h of LNS; final result after a few more hours of polishing |
+| **Enterprise** | ~8 min | ~20 min | ~10 min | −0.93 to −0.95 in under a minute; −0.970 after ~45 min; final result after endgame and a few hours of polishing |
 
 **Observations**
 
-- **Path planning is 5–50× better than the other methods** on every instance. It is the only method that actually rebuilds the spacecraft: all cubes of ISS, JWST and Enterprise end up in the right place.
-- The genetic algorithm is the best of the three baselines; the greedy heuristic is about as good as random search.
+- **Path planning is the only method that actually rebuilds the spacecraft**: all cubes of ISS, JWST and Enterprise end up in the right place, with far fewer moves than the greedy method.
+- The **greedy** method is by far the best baseline (−0.88 / −0.62 / −0.73): knowing where the cubes have to go matters much more than the search strategy. It places 92% of the ISS cubes, but only 72% of JWST and 81% of Enterprise, where more cubes block each other.
+- **Random search and the genetic algorithm** stay close to 0: a random list of moves almost never moves a cube to a target. The genetic algorithm improves on random search (−0.15 against −0.03 on ISS), but every evaluation replays the whole move list, so on the large problems it can only afford a few thousand evaluations.
 - JWST is the hardest instance for the planner: in the forward direction some wrong cubes get trapped inside the dense target, so it only gets complete in the reverse direction with a bridge.
 - On Enterprise the last cubes are blocked. Holes of rare cube types get sealed when the common type-0 cubes around them are placed first; filling rare-type cells early and routing cubes through the ship sliding-puzzle style reduced the missing cubes from 38 to 14, the crater endgame to 1, and a chain shift in the middle of the plan to 0 (all 1,472 cubes correct).
 - The biggest lever was the assignment of cubes to targets: on JWST the cubes travelled about 3,800 cells (L1) where the optimal assignment would need about 2,100. Swapping targets inside a fixed plan only worked for a few pairs until the block repair was added: a swap almost always breaks some later block of another cube, and repairing those blocks with shortest paths made most swaps possible.
@@ -380,13 +391,13 @@ Improvement of the best fitness during the search (multi-start, then LNS):
 |---|---|
 | ![JWST target](solver_algorithms/results_output/jwst/planning_methods/planner_jwst_target_20261118_224014.png) | ![JWST planner result](solver_algorithms/results_output/jwst/planning_methods/planner_jwst_ensemble_20261118_224014.png) |
 
-### Example: Genetic algorithm on ISS (baseline)
+### Example: Greedy on ISS (best baseline)
 
-For comparison, the best baseline leaves most cubes far from the target:
+For comparison, the greedy method places 136 of the 148 cubes; the last ones are blocked by cubes that were placed before them:
 
-| Target shape | Result of the genetic algorithm |
+| Target shape | Result of the greedy method |
 |---|---|
-| ![ISS target](solver_algorithms/results_output/iss/optimization_methods/genetic_algorithm_iss_target_20261117_222216.png) | ![ISS GA result](solver_algorithms/results_output/iss/optimization_methods/genetic_algorithm_iss_ensemble_20261117_222216.png) |
+| ![ISS target](solver_algorithms/results_output/iss/heuristic_methods/greedy_iss_target_20261207_212228.png) | ![ISS greedy result](solver_algorithms/results_output/iss/heuristic_methods/greedy_iss_ensemble_20261207_212228.png) |
 
 ---
 
@@ -407,19 +418,14 @@ Programmable-Cubes/
 │   ├── programmable_cubes_UDP.py     #   loads a problem, applies moves, computes fitness, plots
 │   └── submission_helper.py          #   writes the submission .json file
 ├── solver_algorithms/
-│   ├── baseline_methods/             # 1. Random search
-│   │   ├── iss/        random_search.py, submit_random_search_iss.py
-│   │   ├── jwst/       random_search.py, submit_random_search_jwst.py
-│   │   └── enterprise/ random_search.py, submit_random_search_enterprise.py
-│   ├── heuristic_methods/            # 2. Greedy
-│   │   ├── iss/        greedy_solver.py, submit_greedy_iss.py
-│   │   ├── jwst/       greedy_solver.py, submit_greedy_jwst.py
-│   │   └── enterprise/ greedy_solver.py, submit_greedy_enterprise.py
-│   ├── optimization_methods/         # 3. Genetic algorithms
-│   │   ├── iss/        ga_solver.py, submit_ga_iss.py
-│   │   ├── jwst/       enhanced_ga_solver.py, submit_enhanced_ga_jwst.py
-│   │   └── enterprise/ enhanced_ga_solver.py, submit_enhanced_ga_enterprise.py
-│   ├── planning_methods/             # 4. Path planning solver
+│   ├── common.py                     # Shared by all methods: problem, evaluation, results, submission
+│   ├── baseline_methods/
+│   │   └── random_search.py          # 1. Random search (ISS, JWST, Enterprise)
+│   ├── heuristic_methods/
+│   │   └── greedy_solver.py          # 2. Greedy (ISS, JWST, Enterprise)
+│   ├── optimization_methods/
+│   │   └── ga_solver.py              # 3. Genetic algorithm (ISS, JWST, Enterprise)
+│   ├── planning_methods/             # 4. Path planning solver (ISS, JWST, Enterprise)
 │   │   ├── fast_cubes.py             #   fast grid simulator (Numba)
 │   │   ├── planner.py                #   BFS planner, chains, kicks, bridge, multi-start, LNS
 │   │   ├── prune.py                  #   shortening: prune, reroute, retime, retarget, block repair, goal swaps
@@ -427,10 +433,7 @@ Programmable-Cubes/
 │   │   ├── endgame.py                #   crater endgame for the last enclosed holes
 │   │   ├── run_planner.py            #   runs a problem, saves results and submission
 │   │   ├── polish.py                 #   alternating forward / reverse shortening rounds
-│   │   ├── ils.py                    #   iterated local search (random swaps + polish)
-│   │   ├── iss/        submit_planner_iss.py
-│   │   ├── jwst/       submit_planner_jwst.py
-│   │   └── enterprise/ submit_planner_enterprise.py
+│   │   └── ils.py                    #   iterated local search (random swaps + polish)
 │   └── results_output/               # Plots and JSON results of every run (timestamped)
 │       └── <instance>/<method>/
 ├── tests/                            # Checks that the results can be trusted
@@ -466,14 +469,14 @@ pip install -r requirements.txt
 
 ## Running the Algorithms
 
-Always run the scripts **from the project root folder**. Each submit script runs the algorithm, saves plots and results, and writes a submission file.
+Run the scripts **from the project root folder**. Every script takes the problem (`ISS`, `JWST` or `Enterprise`) as its first argument; it runs the algorithm, saves plots and results, and writes the submission file.
 
-**Path planning solver** (the optional argument is the time budget in minutes)
+**Path planning solver** (problem, time budget in minutes, optional seed)
 
 ```bash
-python solver_algorithms/planning_methods/iss/submit_planner_iss.py 5
-python solver_algorithms/planning_methods/jwst/submit_planner_jwst.py 30
-python solver_algorithms/planning_methods/enterprise/submit_planner_enterprise.py 30
+python solver_algorithms/planning_methods/run_planner.py ISS 5
+python solver_algorithms/planning_methods/run_planner.py JWST 30
+python solver_algorithms/planning_methods/run_planner.py Enterprise 30
 ```
 
 Each run starts from the best solution already saved in `final_submissions/` and only overwrites it with a better one, so running a script again can only keep or improve the result.
@@ -487,33 +490,17 @@ python solver_algorithms/planning_methods/polish.py JWST 8 3
 python solver_algorithms/planning_methods/ils.py ISS 60 1
 ```
 
-**Baselines on ISS** (fastest; good for a first test)
+**Baselines** (the same three commands for `ISS`, `JWST` and `Enterprise`; ISS is the fastest)
 
 ```bash
-python solver_algorithms/baseline_methods/iss/submit_random_search_iss.py
-python solver_algorithms/heuristic_methods/iss/submit_greedy_iss.py
-python solver_algorithms/optimization_methods/iss/submit_ga_iss.py
-```
-
-**Baselines on JWST**
-
-```bash
-python solver_algorithms/baseline_methods/jwst/submit_random_search_jwst.py
-python solver_algorithms/heuristic_methods/jwst/submit_greedy_jwst.py
-python solver_algorithms/optimization_methods/jwst/submit_enhanced_ga_jwst.py
-```
-
-**Baselines on Enterprise**
-
-```bash
-python solver_algorithms/baseline_methods/enterprise/submit_random_search_enterprise.py
-python solver_algorithms/heuristic_methods/enterprise/submit_greedy_enterprise.py
-python solver_algorithms/optimization_methods/enterprise/submit_enhanced_ga_enterprise.py
+python solver_algorithms/baseline_methods/random_search.py ISS
+python solver_algorithms/heuristic_methods/greedy_solver.py ISS
+python solver_algorithms/optimization_methods/ga_solver.py ISS
 ```
 
 The first run is a few seconds slower because **Numba** compiles the simulator functions; later runs use the cache.
 
-To experiment, change the constants at the top of each baseline solver file (for example `N_ITERATIONS`, `POPULATION_SIZE`, `GENERATIONS`) or the per-instance `SETTINGS` in `run_planner.py`.
+To experiment, change the `SETTINGS` table at the top of a script (one line per problem).
 
 ---
 
@@ -548,7 +535,7 @@ Every run creates timestamped files, so earlier results are never overwritten.
 | `*_target_<time>.png` | 3D plot of the target shape |
 | `*_ensemble_<time>.png` | 3D plot of the structure after applying the best solution |
 | `*_convergence_<time>.png` | Best fitness over iterations / generations / time |
-| `*_results_<time>.json` / `*_experiment_<time>.json` | Parameters, best fitness, number of moves, running time |
+| `*_results_<time>.json` (older runs: `*_experiment_<time>.json`) | Parameters, best fitness, number of moves, running time |
 
 **`final_submissions/`**
 
@@ -560,11 +547,11 @@ Every run creates timestamped files, so earlier results are never overwritten.
 | `planner_iss_submission.json` | **Path planning, ISS** |
 | `random_search_jwst_submission.json` | Random search, JWST |
 | `greedy_jwst_submission.json` | Greedy, JWST |
-| `enhanced_ga_jwst_submission.json` | Enhanced GA, JWST |
+| `genetic_algorithm_jwst_submission.json` | GA, JWST |
 | `planner_jwst_submission.json` | **Path planning, JWST** |
 | `random_search_enterprise_submission.json` | Random search, Enterprise |
 | `greedy_enterprise_submission.json` | Greedy, Enterprise |
-| `enhanced_ga_enterprise_submission.json` | Enhanced GA, Enterprise |
+| `genetic_algorithm_enterprise_submission.json` | GA, Enterprise |
 | `planner_enterprise_submission.json` | **Path planning, Enterprise** |
 
 Each file follows the format used by the [ESA Optimize platform](https://optimize.esa.int/):
@@ -606,8 +593,8 @@ instead (needs **Internet: On** and a public repository). Everything runs on the
 The algorithms can also be started from a notebook cell like on a local machine, for example:
 
 ```python
-!python solver_algorithms/planning_methods/iss/submit_planner_iss.py 5
-!python solver_algorithms/baseline_methods/iss/submit_random_search_iss.py
+!python solver_algorithms/planning_methods/run_planner.py ISS 5
+!python solver_algorithms/baseline_methods/random_search.py ISS
 ```
 
 ---
@@ -619,8 +606,8 @@ The algorithms can also be started from a notebook cell like on a local machine,
 | **Python** | Programming language |
 | **NumPy** | Cube positions, vector operations |
 | **Numba** | JIT compilation of the simulators for speed |
-| **SciPy** | Distance computations in the heuristics |
 | **Matplotlib** | 3D plots and convergence charts |
+| **pandas** | Result tables in the notebook |
 | **tqdm** | Progress bars |
 
 ---

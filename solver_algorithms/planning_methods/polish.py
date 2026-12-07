@@ -30,8 +30,7 @@ from solver_algorithms.planning_methods.fast_cubes import FastCubes
 from solver_algorithms.planning_methods.planner import reverse_to_forward, to_chromosome
 from solver_algorithms.planning_methods.prune import (cycle_goals, drop_blocks, replay, reroute, retime,
                                                        swap_goals)
-from solver_algorithms.planning_methods.run_planner import (CHALLENGE_ID, load_saved_commands,
-                                                            padded_decision_vector)
+from solver_algorithms.common import CHALLENGE_ID, load_saved_commands, padded_decision_vector
 
 
 def counter(cells, cell_types, cube_types):
