@@ -1,0 +1,13 @@
+problem,algorithm,fitness,correct_cubes,total_cubes,correct_percent,commands,command_limit,limit_percent,evaluation_seconds,rank
+ISS,Random Search,-0.0285,26,148,17.6,149,6000,2.5,0.31,4
+ISS,Greedy,-0.87757,136,148,91.9,1250,6000,20.8,0.08,2
+ISS,Genetic Algorithm,-0.14849,41,148,27.7,106,6000,1.8,0.0,3
+ISS,Path Planning,-0.99123,148,148,100.0,403,6000,6.7,0.02,1
+JWST,Random Search,-0.01673,153,643,23.8,687,30000,2.3,0.23,4
+JWST,Greedy,-0.61542,465,643,72.3,6000,30000,20.0,1.09,2
+JWST,Genetic Algorithm,-0.06126,176,643,27.4,995,30000,3.3,0.28,3
+JWST,Path Planning,-0.98547,643,643,100.0,3051,30000,10.2,0.57,1
+Enterprise,Random Search,-0.00923,349,1472,23.7,1541,100000,1.5,1.35,4
+Enterprise,Greedy,-0.72561,1193,1472,81.0,20000,100000,20.0,3.21,2
+Enterprise,Genetic Algorithm,-0.02794,369,1472,25.1,770,100000,0.8,0.65,3
+Enterprise,Path Planning,-0.9903,1472,1472,100.0,6735,100000,6.7,1.56,1

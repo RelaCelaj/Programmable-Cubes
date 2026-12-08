@@ -224,7 +224,11 @@ Settings that work best per instance (found by experiments, set in [`run_planner
 
 ## Results
 
-Best fitness obtained by each algorithm (**lower is better**). All values were re-checked by evaluating the files in `final_submissions/` with the official simulator.
+Best fitness obtained by each algorithm (**lower is better**). All values were re-checked by evaluating the files in `final_submissions/` with the official simulator. The whole comparison can be reproduced in a few seconds with the benchmark script (see *Running the Algorithms*):
+
+```bash
+python solver_algorithms/benchmark.py
+```
 
 | Instance | Random Search | Greedy | Genetic Algorithm | **Path Planning** |
 |---|---:|---:|---:|---:|
@@ -423,6 +427,7 @@ Programmable-Cubes/
 │   └── submission_helper.py          #   writes the submission .json file
 ├── solver_algorithms/
 │   ├── common.py                     # Shared by all methods: problem, evaluation, results, submission
+│   ├── benchmark.py                  # Compares the 4 algorithms on the 3 problems (official simulator)
 │   ├── baseline_methods/
 │   │   └── random_search.py          # 1. Random search (ISS, JWST, Enterprise)
 │   ├── heuristic_methods/
@@ -508,6 +513,15 @@ The first run is a few seconds slower because **Numba** compiles the simulator f
 
 To experiment, change the `SETTINGS` table at the top of a script (one line per problem).
 
+**Benchmark** (compares all algorithms, about 10 s)
+
+```bash
+python solver_algorithms/benchmark.py              # all three problems
+python solver_algorithms/benchmark.py ISS          # one problem
+```
+
+The saved solution of every algorithm in `final_submissions/` is evaluated again with the official simulator under the same conditions. For each problem it prints a ranked table (fitness, correct cubes, commands, share of the command limit), the best algorithm and the average rank, and saves the table as CSV and Markdown plus a chart to `solver_algorithms/results_output/benchmark/benchmark_<time>.*`.
+
 ---
 
 ## Tests
@@ -542,6 +556,14 @@ Every run creates timestamped files, so earlier results are never overwritten.
 | `*_ensemble_<time>.png` | 3D plot of the structure after applying the best solution |
 | `*_convergence_<time>.png` | Best fitness over iterations / generations / time |
 | `*_results_<time>.json` (older runs: `*_experiment_<time>.json`) | Parameters, best fitness, number of moves, running time |
+
+**`solver_algorithms/results_output/benchmark/`** (from `benchmark.py`)
+
+| File | Content |
+|---|---|
+| `benchmark_<time>.csv` | One row per algorithm and problem: fitness, correct cubes, commands, share of the limit, rank |
+| `benchmark_<time>.md` | The ranked tables per problem |
+| `benchmark_<time>.png` | Chart: fitness and correct cubes of the four algorithms on the three problems |
 
 **`final_submissions/`**
 
