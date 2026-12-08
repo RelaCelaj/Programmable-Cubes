@@ -10,6 +10,8 @@ The problem comes from the **Programmable Cubes** challenge of the ESA Space Opt
 | Cubes placed correctly | 148 / 148 | 643 / 643 | 1,472 / 1,472 |
 | Place on the live ESA leaderboard (December 2026) | 1st | 1st | 1st |
 
+Technical report (in Albanian): [`docs/Dokumentim_Teknik_Programmable_Cubes.docx`](docs/Dokumentim_Teknik_Programmable_Cubes.docx)
+
 ---
 
 ## Table of Contents
@@ -443,6 +445,8 @@ Programmable-Cubes/
 │   ├── test_planner.py               #   planner produces only legal moves
 │   └── test_submissions.py           #   all submissions valid + official fitness
 ├── final_submissions/                # Competition submission files (.json)
+├── docs/
+│   └── Dokumentim_Teknik_Programmable_Cubes.docx  # Technical report (Albanian, Word)
 ├── programmable-cubes-notebook.ipynb # Kaggle notebook (with outputs): evaluation, live demo, plots
 ├── requirements.txt
 └── README.md
